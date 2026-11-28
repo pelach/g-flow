@@ -9,6 +9,7 @@ ICON_DIR="$HOME/.local/share/icons/hicolor/scalable/apps"
 SYSTEMD_DIR="$HOME/.config/systemd/user"
 EXT_UUID="gnome-flow-bridge@pelach.github.com"
 EXT_DIR="$HOME/.local/share/gnome-shell/extensions/$EXT_UUID"
+NAUTILUS_EXT_DIR="$HOME/.local/share/nautilus-python/extensions"
 
 uninstall() {
     echo "GNOME Flow eltávolítása..."
@@ -31,6 +32,9 @@ uninstall() {
     update-desktop-database "$DESKTOP_DIR" 2>/dev/null || true
     gtk-update-icon-cache -f -t "$HOME/.local/share/icons/hicolor" 2>/dev/null || true
 
+    rm -f "$NAUTILUS_EXT_DIR/gnome_flow_nautilus.py"
+    nautilus -q 2>/dev/null || true
+
     echo ""
     echo "GNOME Flow sikeresen eltávolítva! (A szabályaid megmaradtak itt: ~/.config/gnome-flow)"
 }
@@ -51,9 +55,15 @@ rm -rf "$APP_DIR" "$EXT_DIR"
 
 if [ "$1" = "--dev" ]; then
     echo "Fejlesztői mód: szimbolikus linkek létrehozása..."
+    
     ln -s "$REPO_DIR" "$APP_DIR"
     if [ -d "$REPO_DIR/data/shell-bridge" ]; then
         ln -s "$REPO_DIR/data/shell-bridge" "$EXT_DIR"
+    fi
+
+    if [ -f "$REPO_DIR/data/nautilus/gnome_flow_nautilus.py" ]; then
+        mkdir -p "$NAUTILUS_EXT_DIR"
+        ln -sf "$REPO_DIR/data/nautilus/gnome_flow_nautilus.py" "$NAUTILUS_EXT_DIR/gnome_flow_nautilus.py"
     fi
 else
     echo "Alkalmazás fájlok másolása ide: $APP_DIR..."
@@ -67,6 +77,12 @@ else
         mkdir -p "$EXT_DIR"
         cp -f "$REPO_DIR/data/shell-bridge/metadata.json" "$EXT_DIR/"
         cp -f "$REPO_DIR/data/shell-bridge/extension.js" "$EXT_DIR/"
+    fi
+    
+    if [ -f "$REPO_DIR/data/nautilus/gnome_flow_nautilus.py" ]; then
+        echo "Nautilus jobbklikkes bővítmény telepítése..."
+        mkdir -p "$NAUTILUS_EXT_DIR"
+        cp -f "$REPO_DIR/data/nautilus/gnome_flow_nautilus.py" "$NAUTILUS_EXT_DIR/"
     fi
 fi
 

@@ -164,6 +164,7 @@ class FlowDaemon:
                     "slug": f.slug,
                     "enabled": f.enabled,
                     "show_in_menu": f.show_in_menu,
+                    "show_in_files_menu": f.show_in_files_menu
                 }
                 for f in flows
             ]

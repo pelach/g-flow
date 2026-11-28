@@ -68,6 +68,14 @@ class FlowEditorPage(Adw.NavigationPage):
             active=flow.show_in_menu,
         )
         info_group.add(self.menu_switch)
+
+        self.files_menu_switch = Adw.SwitchRow(
+            title="Show in Files Context Menu",
+            subtitle="Add this automation to Nautilus right-click Quick Actions",
+            active=flow.show_in_files_menu,
+        )
+        info_group.add(self.files_menu_switch)
+
         page.add(info_group)
 
         # 1. WHEN (HA ág)
@@ -239,6 +247,7 @@ class FlowEditorPage(Adw.NavigationPage):
         self.flow.name = name
         self.flow.slug = Flow.make_slug(name)
         self.flow.show_in_menu = self.menu_switch.get_active()
+        self.flow.show_in_files_menu = self.files_menu_switch.get_active()
         self.flow.trigger_mode = "all" if self.trig_mode_row.get_selected() == 1 else "any"
         self.on_save_callback(self.flow, self.is_new)
 
