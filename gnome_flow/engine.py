@@ -85,8 +85,18 @@ class FlowEngine:
 
         return True
 
-    def execute_flow(self, flow: Flow, context: str = "", force: bool = False) -> bool:
-        """Lefuttatja az automatizmust. force=True esetén (pl. kézi indítás) is ellenőrzi a scope-ot, hacsak ki nincs kapcsolva."""
+    def execute_flow(
+        self,
+        flow: Flow,
+        context: str = "",
+        force: bool = False,
+        _depth: int = 0,
+        _out_context: list[str] | None = None,
+    ) -> bool:
+        if _depth > 10:
+            print(f"[GNOME Flow] Max recursion depth reached at '{flow.name}'.")
+            return False
+
         if not flow.enabled and not force:
             return False
 
@@ -105,7 +115,7 @@ class FlowEngine:
         print(f"[GNOME Flow] Running '{flow.name}' (context='{context}')")
         current_ctx = context
         for action in flow.actions:
-            res = self._run_action(action, current_ctx, variables)
+            res = self._run_action(action, current_ctx, variables, _depth=_depth)
             if isinstance(res, dict):
                 if res.get("abort"):
                     print(f"[GNOME Flow] Aborted '{flow.name}' by action '{action.label}'.")
@@ -116,10 +126,13 @@ class FlowEngine:
                 if "context" in res:
                     current_ctx = str(res["context"])
 
+        if _out_context is not None:
+            _out_context.append(current_ctx)
+
         self._trigger_chained_flows(flow.id, current_ctx)
         return True
 
-    def _run_action(self, action: Block, context: str, variables: dict[str, str]):
+    def _run_action(self, action: Block, context: str, variables: dict[str, str], _depth: int = 0):
         atype = action.type
         p = action.params
 
@@ -190,6 +203,36 @@ class FlowEngine:
                 save_flows(flows)
                 if self.on_flows_changed:
                     self.on_flows_changed()
+
+        elif atype == "for_each":
+            target_id = p.get("flow_id", "").strip()
+            raw_sep = p.get("separator", "\\n")
+            sep = raw_sep.replace("\\n", "\n").replace("\\t", "\t") or "\n"
+
+            items = [item.strip() for item in context.split(sep) if item.strip()]
+            if not items:
+                print("[GNOME Flow] For Each: no items to iterate.")
+                return None
+
+            target_flow = next((f for f in load_flows() if f.id == target_id), None)
+            if not target_flow:
+                print(f"[GNOME Flow] For Each: target flow '{target_id}' not found.")
+                return None
+
+            results: list[str] = []
+            for idx, item in enumerate(items):
+                step_out: list[str] = []
+                ok = self.execute_flow(
+                    target_flow,
+                    context=item,
+                    force=True,
+                    _depth=_depth + 1,
+                    _out_context=step_out,
+                )
+                if ok and step_out:
+                    results.append(step_out[-1])
+
+            return {"context": "\n".join(results)}
 
         else:
             # Plug-in művelet futtatása

@@ -519,7 +519,10 @@ class BlockPickerDialog(Adw.Window):
         return box
 
     def _build_flow_action(self) -> Gtk.Widget:
-        page, group = self._wrap_page("Control Another Flow", "Enable, disable, toggle, or execute another saved flow (optionally filtered by {context}).")
+        page, group = self._wrap_page(
+            "Control Another Flow",
+            "Enable, disable, toggle, or execute another saved flow (optionally filtered by {context}).",
+        )
         ep = self._edit_params("toggle_flow")
         mode_row = Adw.ComboRow(title="Operation")
         mode_row.set_model(Gtk.StringList.new(["Run Flow Now", "Enable Flow", "Disable Flow", "Toggle Flow"]))
@@ -536,28 +539,79 @@ class BlockPickerDialog(Adw.Window):
         def _sub(name: str, m: str) -> str:
             return f"{name} (if {{context}} == '{m}')" if m else name
 
-        dyn_row = Adw.ActionRow(title="Flow Matching {context} Name", subtitle="Runs the flow whose name or slug matches {context}")
+        dyn_row = Adw.ActionRow(
+            title="Flow Matching {context} Name",
+            subtitle="Runs the flow whose name or slug matches {context}",
+        )
         dyn_row.set_activatable(True)
         dyn_row.add_suffix(Gtk.Image.new_from_icon_name("go-next-symbolic"))
         dyn_row.connect("activated", lambda _: self._finish(Block(
-            category="flow", type="toggle_flow", label=f"{mode_labels[mode_row.get_selected()]} Flow ({{context}})",
+            category="flow",
+            type="toggle_flow",
+            label=f"{mode_labels[mode_row.get_selected()]} Flow ({{context}})",
             subtitle=_sub("{context}", cond_entry.get_text().strip()),
-            params={"flow_id": "{context}", "state": mode_keys[mode_row.get_selected()], "match_context": cond_entry.get_text().strip()},
+            params={
+                "flow_id": "{context}",
+                "state": mode_keys[mode_row.get_selected()],
+                "match_context": cond_entry.get_text().strip(),
+            },
         )))
         group.add(dyn_row)
 
-        for f in load_flows():
+        saved_flows = load_flows()
+
+        for f in saved_flows:
             row = Adw.ActionRow(title=f.name, subtitle=f"CLI: flow {f.slug}")
             if ep and ep.get("flow_id") == f.id:
                 row.add_suffix(Gtk.Image.new_from_icon_name("object-select-symbolic"))
             row.set_activatable(True)
             row.add_suffix(Gtk.Image.new_from_icon_name("go-next-symbolic"))
             row.connect("activated", lambda _, target=f: self._finish(Block(
-                category="flow", type="toggle_flow", label=f"{mode_labels[mode_row.get_selected()]} Flow",
+                category="flow",
+                type="toggle_flow",
+                label=f"{mode_labels[mode_row.get_selected()]} Flow",
                 subtitle=_sub(target.name, cond_entry.get_text().strip()),
-                params={"flow_id": target.id, "state": mode_keys[mode_row.get_selected()], "match_context": cond_entry.get_text().strip()},
+                params={
+                    "flow_id": target.id,
+                    "state": mode_keys[mode_row.get_selected()],
+                    "match_context": cond_entry.get_text().strip(),
+                },
             )))
             group.add(row)
+
+        # --- 2. Csoport: Repeat Flow for Each Item (For Each ciklus) ---
+        ep_each = self._edit_params("for_each")
+        each_group = Adw.PreferencesGroup(
+            title="Repeat Flow for Each Item",
+            description="Split {context} and run the selected flow once per item (e.g. multiple selected files).",
+        )
+
+        sep_entry = Adw.EntryRow(title="Item Separator (default: \\n for lines)")
+        sep_entry.set_text(ep_each.get("separator", "\\n") if ep_each else "\\n")
+        each_group.add(sep_entry)
+
+        if not saved_flows:
+            each_group.add(Adw.ActionRow(title="No saved flows available yet"))
+        else:
+            for f in saved_flows:
+                row = Adw.ActionRow(title=f.name, subtitle=f"CLI: flow {f.slug}")
+                if ep_each and ep_each.get("flow_id") == f.id:
+                    row.add_suffix(Gtk.Image.new_from_icon_name("object-select-symbolic"))
+                row.set_activatable(True)
+                row.add_suffix(Gtk.Image.new_from_icon_name("go-next-symbolic"))
+                row.connect("activated", lambda _, target=f: self._finish(Block(
+                    category="flow",
+                    type="for_each",
+                    label="For Each Item → Run Flow",
+                    subtitle=f"{target.name} (sep: '{sep_entry.get_text() or '\\n'}')",
+                    params={
+                        "flow_id": target.id,
+                        "separator": sep_entry.get_text() or "\\n",
+                    },
+                )))
+                each_group.add(row)
+
+        page.add(each_group)
         return page
 
     def _build_flow_condition(self) -> Gtk.Widget:
