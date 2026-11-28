@@ -10,9 +10,9 @@ GNOME Flow lets you build event-driven automation rules (*When → Then*) with c
 
 - **Visual Rule Editor (GTK4 / Libadwaita):** Create, reorder, test, and toggle automation rules with `AND` / `OR` trigger logic, time/day schedules, and conditional validity gates (*Valid When*).
 - **Modular Plugin Architecture:** Every trigger, action, and condition is a self-contained drop-in Python module under `gnome_flow/plugins/` with declarative UI `SCHEMA` definitions.
-- **Pipeline Data Flow (`{context}`):** Pass dynamic values between steps — e.g., a mounted drive path, copied URL, focused window title, HTTP response, downloaded file path, or user prompt input — into subsequent actions.
-- **Background Daemon (`systemd --user`):** Listens to D-Bus, GIO, UDisks2, Mutter IdleMonitor, and GSettings events with minimal memory footprint (~15 MB).
-- **Native Wayland Shell Bridge:** Includes a lightweight companion GNOME Shell extension (`gnome-flow-bridge@pelach.github.com`) exposing Wayland clipboard changes, active window focus events, and window tiling/management over session D-Bus.
+- **Pipeline Data Flow (`{context}`):** Pass dynamic values between steps — e.g., a mounted drive path, copied URL, incoming email, focused window title, HTTP response, AI summary, or user prompt input — into subsequent actions.
+- **Background Daemon (`systemd --user`):** Listens to D-Bus, GIO, UDisks2, Mutter IdleMonitor, GNOME Online Accounts, and GSettings events with minimal memory footprint (~15 MB).
+- **Native Wayland Shell Bridge:** Includes a lightweight companion GNOME Shell extension (`gnome-flow-bridge@pelach.github.com`) exposing Wayland clipboard changes, active window focus events, external monitor hotplugging, and window tiling/management over session D-Bus.
 - **CLI Control:** Trigger rules manually from scripts, terminal aliases, or custom shortcuts (`flow <rule-name>`).
 
 ---
@@ -22,15 +22,15 @@ GNOME Flow lets you build event-driven automation rules (*When → Then*) with c
 | Category | Triggers (*When*) | Actions (*Then*) | Conditions (*Valid When*) |
 | :--- | :--- | :--- | :--- |
 | **Applications** | Application opened / closed, Window focused | Launch installed desktop app (`.desktop` search), Tile / focus / move / close window | Application / process is running |
-| **Keyboard Shortcut** | Global keyboard shortcut capture (`Ctrl` / `Alt` / `Super` / `Shift` + key) | — | — |
+| **Keyboard Shortcut** | Native GTK4 shortcut capture dialog (`Ctrl` / `Alt` / `Super` / `Shift` + key) | — | — |
 | **Schedule & Time** | Specific time & days schedule, Repeat interval, Session / daemon startup | — | Time window & active days restriction |
 | **Wait / Delay** | — | Pause execution for a configurable delay between actions | — |
 | **Files & Folders** | Directory watcher (added, modified, removed via GIO) | Open file/folder/URL, Move, copy, rename, trash, or delete files/folders | File or folder exists on disk |
-| **Web & HTTP** | — | HTTP `GET`/`POST` webhook request, Download file directly to folder | — |
-| **Text & Data** | — | Set text/template, Regex extract, Find & replace, Split & pick item, Trim/case, Save to file | — |
+| **Web & HTTP** | New unread email in GNOME Online Accounts (Google XOAUTH2 & IMAP, filtered by sender/subject/account) | HTTP `GET`/`POST` webhook request, Download file directly to folder | — |
+| **Text & Data** | — | Set text/template, Regex extract, Find & replace, Split & pick item, Strip HTML tags, Trim/case, Save or append to file, Ask AI (OpenAI / Gemini / Ollama) | — |
 | **Interaction & Prompts** | — | Native Libadwaita text input box or option selection menu | — |
 | **Clipboard** | Text copied on Wayland (with optional Regex filter) | Strip tracking params (`utm_*`, `fbclid`, etc.) from URLs, Clear clipboard | — |
-| **Display & Appearance** | Color scheme changed, Wallpaper changed | Switch Light/Dark theme, Toggle Night Light, Set wallpaper, Take screenshot | Desktop Dark/Light mode active |
+| **Display & Appearance** | Color scheme changed, Wallpaper changed, External monitor connected / disconnected | Switch Light/Dark theme, Toggle Night Light, Set wallpaper, Take screenshot | Desktop Dark/Light mode active |
 | **Audio & Media** | Wired headphones plugged / unplugged | Set volume / mute (`wpctl`), Switch audio output sink, Media playback control, Play alert sound | — |
 | **Network & Connectivity** | Airplane mode, Bluetooth device connect/disconnect, Wi-Fi connect/disconnect | Toggle Bluetooth power / connect device, Toggle Wi-Fi / connect network | — |
 | **System & Notify** | — | Send desktop notification, Run shell command, Toggle Do Not Disturb, Switch power profile, Lock screen / Suspend / Log out | — |
@@ -45,11 +45,19 @@ GNOME Flow lets you build event-driven automation rules (*When → Then*) with c
 
 Actions can pass data forward via `{context}`:
 
+### Example 1: Automated Podcast Downloader
 1. **When:** `Scheduled Time` (Weekdays at `07:00`)
 2. **Then 1 (`Web & HTTP`):** `GET` RSS feed URL → passes XML response as `{context}`
 3. **Then 2 (`Text & Data`):** `Split & Pick` `<item>` `#1` → `Regex Extract` episode `.mp3` URL → passes URL as `{context}`
 4. **Then 3 (`Web & HTTP`):** `Download to Folder` (`~/Podcasts`) using `{context}` → passes saved file path as `{context}`
 5. **Then 4 (`System & Notify`):** `Send Notification` → *"Downloaded: `{context}`"*
+
+### Example 2: Article Summarizer to Markdown Note
+1. **When:** `Global Shortcut` (e.g. `<Control><Alt>s`)
+2. **Then 1 (`Web & HTTP`):** `GET` URL from clipboard (`{context}`) → passes HTML response as `{context}`
+3. **Then 2 (`Text & Data`):** `Strip HTML Tags` → extracts clean readable text as `{context}`
+4. **Then 3 (`Text & Data`):** `Ask AI` (OpenAI / Gemini / local Ollama) → summarizes `{context}` into 3 bullet points
+5. **Then 4 (`Text & Data`):** `Append to File` (`~/Notes/summaries.md`) → appends the summary to your notes
 
 ---
 
