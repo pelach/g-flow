@@ -61,6 +61,8 @@ class FlowDaemon:
         self.system_bus = Gio.bus_get_sync(Gio.BusType.SYSTEM, None)
         self._setup_udisks_watcher()
 
+        self._recent_created_files: dict[str, float] = {}
+
     def start(self):
         """Elindítja a D-Bus szolgáltatást és betölti a figyelőket."""
         self._bus_owner_id = Gio.bus_own_name(
@@ -169,6 +171,8 @@ class FlowDaemon:
         self._clear_dir_monitors()
         self._clear_plugin_watchers()
         self.trigger_timestamps.clear()
+
+        self._recent_created_files.clear()
 
         custom_shortcuts = []
 
