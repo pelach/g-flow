@@ -4,6 +4,10 @@ import Meta from 'gi://Meta';
 import Shell from 'gi://Shell';
 import St from 'gi://St';
 import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
+import * as Main from 'resource:///org/gnome/shell/ui/main.js';
+import * as PanelMenu from 'resource:///org/gnome/shell/ui/panelMenu.js';
+import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
+
 
 const BRIDGE_IFACE = `
 <node>
@@ -95,6 +99,46 @@ export default class GnomeFlowBridgeExtension extends Extension {
                 return GLib.SOURCE_REMOVE;
             });
         });
+        // 4. Felső panel gyorsindító menü
+        this._indicator = new PanelMenu.Button(0.0, 'GNOME Flow', false);
+        this._indicator.visible = false;
+
+        const icon = new St.Icon({
+            icon_name: 'org.gnome.Flow',
+            icon_size: 16,
+            style_class: 'system-status-icon',
+        });
+        this._indicator.add_child(icon);
+
+        this._indicator.menu.connect('open-state-changed', (_menu, isOpen) => {
+            if (isOpen)
+                this._rebuildPanelMenu();
+        });
+
+        Main.panel.addToStatusArea('gnome-flow', this._indicator);
+
+        // Frissítés, ha a démonban változtak a szabályok
+        this._flowsUpdatedSubId = Gio.DBus.session.signal_subscribe(
+            null,
+            'org.gnome.Flow.Daemon',
+            'FlowsUpdated',
+            '/org/gnome/Flow/Daemon',
+            null,
+            Gio.DBusSignalFlags.NONE,
+            () => this._rebuildPanelMenu()
+        );
+
+        // Frissítés akkor is, ha a démon csak a GNOME Shell után indul el
+        this._daemonWatchId = Gio.bus_watch_name(
+            Gio.BusType.SESSION,
+            'org.gnome.Flow.Daemon',
+            Gio.BusNameWatcherFlags.NONE,
+            () => this._rebuildPanelMenu(),
+            () => {
+                if (this._indicator)
+                    this._indicator.visible = false;
+            }
+        );
     }
 
     disable() {
@@ -117,6 +161,18 @@ export default class GnomeFlowBridgeExtension extends Extension {
         if (this._monitorManager && this._monitorsChangedId) {
             this._monitorManager.disconnect(this._monitorsChangedId);
             this._monitorsChangedId = 0;
+        }
+        if (this._flowsUpdatedSubId) {
+            Gio.DBus.session.signal_unsubscribe(this._flowsUpdatedSubId);
+            this._flowsUpdatedSubId = 0;
+        }
+        if (this._daemonWatchId) {
+            Gio.bus_unwatch_name(this._daemonWatchId);
+            this._daemonWatchId = 0;
+        }
+        if (this._indicator) {
+            this._indicator.destroy();
+            this._indicator = null;
         }
         this._monitorManager = null;
         this._selection = null;
@@ -297,6 +353,64 @@ export default class GnomeFlowBridgeExtension extends Extension {
             'org.gnome.Flow.ShellBridge',
             'MonitorsChanged',
             new GLib.Variant('(iias)', [totalCount, externalNames.length, externalNames])
+        );
+    }
+    _rebuildPanelMenu() {
+        if (!this._indicator)
+            return;
+
+        Gio.DBus.session.call(
+            'org.gnome.Flow.Daemon',
+            '/org/gnome/Flow/Daemon',
+            'org.gnome.Flow.Daemon',
+            'ListFlows',
+            null,
+            new GLib.VariantType('(s)'),
+            Gio.DBusCallFlags.NONE,
+            1000,
+            null,
+            (conn, res) => {
+                if (!this._indicator)
+                    return;
+                try {
+                    const [jsonStr] = conn.call_finish(res).deep_unpack();
+                    const flows = JSON.parse(jsonStr).filter(f => f.enabled && f.show_in_menu);
+
+                    // Ha nincs aktív, kitűzött flow -> az egész ikon eltűnik a panelről
+                    this._indicator.visible = flows.length > 0;
+                    if (flows.length === 0)
+                        return;
+
+                    this._indicator.menu.removeAll();
+                    for (const flow of flows) {
+                        const item = new PopupMenu.PopupMenuItem(flow.name);
+                        item.connect('activate', () => {
+                            Gio.DBus.session.call(
+                                'org.gnome.Flow.Daemon',
+                                '/org/gnome/Flow/Daemon',
+                                'org.gnome.Flow.Daemon',
+                                'RunFlow',
+                                new GLib.Variant('(ss)', [flow.slug, '']),
+                                new GLib.VariantType('(b)'),
+                                Gio.DBusCallFlags.NONE,
+                                2000,
+                                null,
+                                null
+                            );
+                        });
+                        this._indicator.menu.addMenuItem(item);
+                    }
+
+                    this._indicator.menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
+                    const openGui = new PopupMenu.PopupMenuItem('Open GNOME Flow...');
+                    openGui.connect('activate', () => {
+                        GLib.spawn_command_line_async('flow');
+                    });
+                    this._indicator.menu.addMenuItem(openGui);
+                } catch (_e) {
+                    this._indicator.visible = false;
+                }
+            }
         );
     }
 }

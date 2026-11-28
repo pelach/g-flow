@@ -157,7 +157,16 @@ class FlowDaemon:
 
         elif method_name == "ListFlows":
             flows = load_flows()
-            summary = [{"id": f.id, "name": f.name, "slug": f.slug, "enabled": f.enabled} for f in flows]
+            summary = [
+                {
+                    "id": f.id,
+                    "name": f.name,
+                    "slug": f.slug,
+                    "enabled": f.enabled,
+                    "show_in_menu": f.show_in_menu,
+                }
+                for f in flows
+            ]
             invocation.return_value(GLib.Variant("(s)", (json.dumps(summary),)))
 
         elif method_name == "Reload":
@@ -211,7 +220,13 @@ class FlowDaemon:
                         except Exception as e:
                             print(f"[GNOME Flow Daemon] Trigger plugin '{trig.type}' start error: {e}")
 
+        if self._session_bus:
+            self._session_bus.emit_signal(
+                None, OBJECT_PATH, BUS_NAME, "FlowsUpdated", None
+            )
+
         self._sync_gnome_shortcuts(custom_shortcuts)
+
 
     def _sync_gnome_shortcuts(self, shortcuts: list[tuple[str, str, str]]):
         base_schema = "org.gnome.settings-daemon.plugins.media-keys"

@@ -62,6 +62,12 @@ class FlowEditorPage(Adw.NavigationPage):
             subtitle=f"flow {Flow.make_slug(flow.name)}",
         )
         info_group.add(self.slug_row)
+        self.menu_switch = Adw.SwitchRow(
+            title="Show in Top Bar Menu",
+            subtitle="Pin this automation to the GNOME panel quick-run menu",
+            active=flow.show_in_menu,
+        )
+        info_group.add(self.menu_switch)
         page.add(info_group)
 
         # 1. WHEN (HA ág)
@@ -109,11 +115,6 @@ class FlowEditorPage(Adw.NavigationPage):
         self._refresh_actions()
         self._update_scope_summary()
         self._validate_name()
-
-    def _on_name_changed(self, entry):
-        name = entry.get_text().strip() or "New Flow"
-        self.set_title(name)
-        self.slug_row.set_subtitle(f"flow {Flow.make_slug(name)}")
 
     def _update_scope_summary(self):
         s = self.flow.scope
@@ -237,6 +238,7 @@ class FlowEditorPage(Adw.NavigationPage):
         name = self.name_entry.get_text().strip()
         self.flow.name = name
         self.flow.slug = Flow.make_slug(name)
+        self.flow.show_in_menu = self.menu_switch.get_active()
         self.flow.trigger_mode = "all" if self.trig_mode_row.get_selected() == 1 else "any"
         self.on_save_callback(self.flow, self.is_new)
 

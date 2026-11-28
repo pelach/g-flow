@@ -37,6 +37,7 @@ class Flow:
     name: str = "New Flow"
     slug: str = "new-flow"
     enabled: bool = True
+    show_in_menu: bool = False
     trigger_mode: str = "any"    # 'any' (Bármelyik) vagy 'all' (Minden)
     triggers: List[Block] = field(default_factory=list)
     actions: List[Block] = field(default_factory=list)
@@ -87,6 +88,7 @@ class Flow:
             name=data.get("name", "Unnamed Flow"),
             slug=data.get("slug", cls.make_slug(data.get("name", "unnamed-flow"))),
             enabled=data.get("enabled", True),
+            show_in_menu=data.get("show_in_menu", False),
             trigger_mode=data.get("trigger_mode", "any"),
             triggers=[Block(**t) for t in data.get("triggers", [])],
             actions=[Block(**a) for a in data.get("actions", [])],
