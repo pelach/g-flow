@@ -5,6 +5,17 @@
 GNOME Flow lets you build event-driven automation rules (*When → Then*) with conditional validity gates (*Valid When*) for your GNOME desktop using a native GTK4 / Libadwaita interface, a lightweight background `systemd` user daemon, GNOME Shell & Nautilus integrations, and a CLI tool (`flow`).
 ---
 
+## Screenshots
+
+| Main Dashboard | Rule Editor |
+| :---: | :---: |
+| ![Automations](screenshots/main.png) | ![Editor](screenshots/editor.png) |
+| **Triggers & Actions** | **Validity Scope & Nautilus Menu** |
+| ![Actions](screenshots/actions.png) | ![Scope](screenshots/scope.png) |
+
+---
+
+
 ## Features
 
 - **Visual Rule Editor (GTK4 / Libadwaita):** Create, reorder, test, and toggle automation rules with `AND` / `OR` trigger logic, time/day schedules, and conditional validity gates (*Valid When*).
