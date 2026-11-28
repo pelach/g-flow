@@ -28,6 +28,8 @@ SCHEMA = [
             ("lower", "Convert to lowercase"),
             ("save_file", "Save {context} to File"),
             ("append_file", "Append {context} to File"),
+            ("set_var", "Save {context} to Variable"),
+            ("get_var", "Load Variable into {context}"),
         ],
         "default": "regex",
     },
@@ -56,6 +58,8 @@ _OP_NAMES = {
     "lower": "Lowercase",
     "save_file": "Save to File",
     "append_file": "Append to File",
+    "set_var": "Save Variable",
+    "get_var": "Load Variable",
 }
 
 
@@ -128,6 +132,16 @@ def run(params: dict, context: str = "") -> dict | bool:
     a2 = params.get("arg2", "")
 
     try:
+        if op == "set_var":
+            var_name = a1.strip()
+            if not var_name:
+                return False
+            val = a2 if a2 else context
+            return {"set_var": (var_name, val)}
+        
+        if op == "get_var":
+            return {"context": a1}
+        
         if op == "set":
             return {"context": a1}
 

@@ -94,27 +94,44 @@ class FlowEngine:
             print(f"[GNOME Flow] Skipped '{flow.name}' (validity scope not met).")
             return False
 
+        now = datetime.datetime.now()
+        variables: dict[str, str] = {
+            "initial": context,
+            "date": now.strftime("%Y-%m-%d"),
+            "time": now.strftime("%H:%M"),
+            "datetime": now.strftime("%Y-%m-%d %H:%M"),
+        }
+
         print(f"[GNOME Flow] Running '{flow.name}' (context='{context}')")
         current_ctx = context
         for action in flow.actions:
-            res = self._run_action(action, current_ctx)
+            res = self._run_action(action, current_ctx, variables)
             if isinstance(res, dict):
                 if res.get("abort"):
                     print(f"[GNOME Flow] Aborted '{flow.name}' by action '{action.label}'.")
                     return False
+                if "set_var" in res:
+                    vname, vval = res["set_var"]
+                    variables[str(vname).strip()] = str(vval)
                 if "context" in res:
                     current_ctx = str(res["context"])
 
-        # Láncolt szabályok értesítése ('flow_finished' trigger)
         self._trigger_chained_flows(flow.id, current_ctx)
         return True
 
-    def _run_action(self, action: Block, context: str):
+    def _run_action(self, action: Block, context: str, variables: dict[str, str]):
         atype = action.type
         p = action.params
 
-        def sub(val: str) -> str:
-            return val.replace("{context}", context) if isinstance(val, str) else val
+        def sub(val):
+            if not isinstance(val, str):
+                return val
+            if action.type == "text_transform" and p.get("operation") == "get_var" and not val.startswith("{"):
+                return variables.get(val.strip(), "")
+            out = val.replace("{context}", context)
+            for k, v in variables.items():
+                out = out.replace(f"{{var:{k}}}", v)
+            return out
 
         if atype == "open_app":
             desktop_id = p.get("desktop_id", "")
