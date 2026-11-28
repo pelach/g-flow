@@ -1,5 +1,7 @@
+import html
 import os
 import re
+from html.parser import HTMLParser
 from pathlib import Path
 
 MODE = "action"
@@ -8,7 +10,7 @@ CATEGORY_TITLE = "Text & Data"
 CATEGORY_ICON = "insert-text-symbolic"
 TYPE = "text_transform"
 LABEL = "Text & Data Transform"
-DESCRIPTION = "Set, extract (Regex), replace, split, format, or save {context} text for the next step."
+DESCRIPTION = "Set, extract (Regex), replace, split, strip HTML, or save/append {context} text."
 
 SCHEMA = [
     {
@@ -20,10 +22,12 @@ SCHEMA = [
             ("regex", "Extract Match (Regex)"),
             ("replace", "Find & Replace"),
             ("split_pick", "Split Text & Pick Nth Item"),
+            ("strip_html", "Strip HTML Tags (Clean Text)"),
             ("trim", "Trim Whitespace"),
             ("upper", "Convert to UPPERCASE"),
             ("lower", "Convert to lowercase"),
             ("save_file", "Save {context} to File"),
+            ("append_file", "Append {context} to File"),
         ],
         "default": "regex",
     },
@@ -36,7 +40,7 @@ SCHEMA = [
     {
         "key": "arg2",
         "type": "entry",
-        "title": "Replacement Text or Item Index (0 = first, -1 = last)",
+        "title": "Replacement Text / Index / Append Separator",
         "default": "",
     },
 ]
@@ -46,11 +50,61 @@ _OP_NAMES = {
     "regex": "Regex Extract",
     "replace": "Replace",
     "split_pick": "Split & Pick",
+    "strip_html": "Strip HTML",
     "trim": "Trim",
     "upper": "Uppercase",
     "lower": "Lowercase",
     "save_file": "Save to File",
+    "append_file": "Append to File",
 }
+
+
+class _HTMLTextExtractor(HTMLParser):
+    """Kinyeri az olvasható szöveget a HTML-ből, a script/style blokkokat pedig teljesen kihagyja."""
+
+    _SKIP_TAGS = {"script", "style", "noscript", "head", "svg", "canvas"}
+    _BLOCK_TAGS = {
+        "p", "div", "br", "li", "tr", "td", "th",
+        "h1", "h2", "h3", "h4", "h5", "h6",
+        "article", "section", "header", "footer", "blockquote", "pre",
+    }
+
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self._skip_depth = 0
+        self._chunks: list[str] = []
+
+    def handle_starttag(self, tag, attrs):
+        t = tag.lower()
+        if t in self._SKIP_TAGS:
+            self._skip_depth += 1
+        elif self._skip_depth == 0 and t in self._BLOCK_TAGS:
+            self._chunks.append("\n")
+
+    def handle_endtag(self, tag):
+        t = tag.lower()
+        if t in self._SKIP_TAGS and self._skip_depth > 0:
+            self._skip_depth -= 1
+        elif self._skip_depth == 0 and t in self._BLOCK_TAGS:
+            self._chunks.append("\n")
+
+    def handle_data(self, data):
+        if self._skip_depth == 0 and data:
+            self._chunks.append(data)
+
+    def get_text(self) -> str:
+        raw = html.unescape("".join(self._chunks))
+        # Soronkénti felesleges szóközök és a 3-nál több egymás utáni üres sor tömörítése
+        lines = [re.sub(r"[ \t]+", " ", line).strip() for line in raw.splitlines()]
+        cleaned = "\n".join(lines)
+        return re.sub(r"\n{3,}", "\n\n", cleaned).strip()
+
+
+def _strip_html(raw_html: str) -> str:
+    parser = _HTMLTextExtractor()
+    parser.feed(raw_html)
+    parser.close()
+    return parser.get_text()
 
 
 def format_subtitle(params: dict) -> str:
@@ -59,7 +113,7 @@ def format_subtitle(params: dict) -> str:
     a2 = params.get("arg2", "").strip()
     name = _OP_NAMES.get(op, op)
 
-    if op in ("trim", "upper", "lower"):
+    if op in ("strip_html", "trim", "upper", "lower"):
         return name
     if op == "replace":
         return f"{name}: '{a1}' → '{a2}'"
@@ -76,6 +130,9 @@ def run(params: dict, context: str = "") -> dict | bool:
     try:
         if op == "set":
             return {"context": a1}
+
+        if op == "strip_html":
+            return {"context": _strip_html(context)}
 
         if op == "trim":
             return {"context": context.strip()}
@@ -96,7 +153,6 @@ def run(params: dict, context: str = "") -> dict | bool:
             if not m:
                 print(f"[GNOME Flow] Regex '{a1}' did not match.")
                 return {"abort": True}
-            # Ha van zárójelezett csoport (pl. <title>(.*?)</title>), a belső értéket adja vissza
             extracted = m.group(1) if m.lastindex else m.group(0)
             return {"context": extracted.strip()}
 
@@ -119,6 +175,18 @@ def run(params: dict, context: str = "") -> dict | bool:
             target = Path(os.path.expanduser(a1.strip()))
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_text(context, encoding="utf-8")
+            return True
+
+        if op == "append_file":
+            if not a1.strip():
+                return False
+            target = Path(os.path.expanduser(a1.strip()))
+            target.parent.mkdir(parents=True, exist_ok=True)
+            prefix = a2.replace("\\n", "\n") if a2 else "\n"
+            with open(target, "a", encoding="utf-8") as f:
+                if target.exists() and target.stat().st_size > 0:
+                    f.write(prefix)
+                f.write(context)
             return True
 
     except Exception as e:
