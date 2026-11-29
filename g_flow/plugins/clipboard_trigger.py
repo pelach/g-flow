@@ -32,7 +32,7 @@ def start_watch(trigger, fire_callback):
         try:
             compiled = re.compile(pattern_str)
         except re.error as e:
-            print(f"[GNOME Flow] Invalid clipboard regex '{pattern_str}': {e}")
+            print(f"[G-Flow] Invalid clipboard regex '{pattern_str}': {e}")
 
     def on_clipboard_signal(_conn, _sender, _path, _iface, _signal, params, _data):
         (text,) = params.unpack()

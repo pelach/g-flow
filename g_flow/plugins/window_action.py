@@ -6,7 +6,7 @@ CATEGORY_TITLE = "Display"
 CATEGORY_ICON = "preferences-desktop-display-symbolic"
 TYPE = "window_layout"
 LABEL = "Window Layout & Focus"
-DESCRIPTION = "Tile, maximize, focus, or move windows via GNOME Flow Shell Bridge."
+DESCRIPTION = "Tile, maximize, focus, or move windows via G-Flow Shell Bridge."
 
 SCHEMA = [
     {
@@ -87,8 +87,8 @@ def run(params: dict, context: str = "") -> bool:
         )
         ok = bool(res.unpack()[0])
         if not ok:
-            print(f"[GNOME Flow] Window '{app_filter or 'active'}' not found for '{layout}'.")
+            print(f"[G-Flow] Window '{app_filter or 'active'}' not found for '{layout}'.")
         return ok
     except Exception as e:
-        print(f"[GNOME Flow] Window Layout D-Bus error: {e}")
+        print(f"[G-Flow] Window Layout D-Bus error: {e}")
         return False

@@ -57,7 +57,7 @@ def format_subtitle(params: dict) -> str:
 def _play_file(path: str) -> bool:
     expanded = os.path.expanduser(path)
     if not os.path.isfile(expanded):
-        print(f"[GNOME Flow] Sound file not found: {expanded}")
+        print(f"[G-Flow] Sound file not found: {expanded}")
         return False
 
     # PipeWire pw-play kezeli a wav/ogg/flac/mp3 formátumokat (libsndfile-on keresztül)
@@ -86,7 +86,7 @@ def run(params: dict, context: str = "") -> bool:
 
     if shutil.which("canberra-gtk-play"):
         subprocess.Popen(
-            ["canberra-gtk-play", "-i", preset, "-d", "GNOME Flow"],
+            ["canberra-gtk-play", "-i", preset, "-d", "G-Flow"],
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
         )

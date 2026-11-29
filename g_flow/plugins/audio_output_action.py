@@ -74,7 +74,7 @@ def run(params: dict, context: str = "") -> bool:
     sinks = _get_sinks()
 
     if not sinks:
-        print("[GNOME Flow] No PipeWire audio sinks found.")
+        print("[G-Flow] No PipeWire audio sinks found.")
         return False
 
     if target == "__cycle__" or not target:
@@ -83,15 +83,15 @@ def run(params: dict, context: str = "") -> bool:
         cur_idx = next((i for i, s in enumerate(sinks) if s[2]), 0)
         next_sink = sinks[(cur_idx + 1) % len(sinks)]
         subprocess.run(["wpctl", "set-default", next_sink[0]], check=False)
-        print(f"[GNOME Flow] Switched audio output to: {next_sink[1]}")
+        print(f"[G-Flow] Switched audio output to: {next_sink[1]}")
         return True
 
     target_low = target.lower()
     for sink_id, desc, _ in sinks:
         if desc.lower() == target_low or target_low in desc.lower():
             subprocess.run(["wpctl", "set-default", sink_id], check=False)
-            print(f"[GNOME Flow] Switched audio output to: {desc}")
+            print(f"[G-Flow] Switched audio output to: {desc}")
             return True
 
-    print(f"[GNOME Flow] Audio output '{target}' not currently available.")
+    print(f"[G-Flow] Audio output '{target}' not currently available.")
     return False

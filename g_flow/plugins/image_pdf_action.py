@@ -79,14 +79,14 @@ def run(params: dict, context: str = "") -> dict | bool:
 
     files = _parse_paths(context)
     if not files:
-        print("[GNOME Flow] Image & PDF Tools: no valid files in {context}.")
+        print("[G-Flow] Image & PDF Tools: no valid files in {context}.")
         return False
 
     # --- PDF összefűzés ---
     if op == "pdf_merge":
         pdfs = [f for f in files if f.suffix.lower() == ".pdf"]
         if len(pdfs) < 2:
-            print("[GNOME Flow] PDF Merge needs at least 2 PDF files.")
+            print("[G-Flow] PDF Merge needs at least 2 PDF files.")
             return False
 
         out_name = arg or "merged.pdf"
@@ -108,18 +108,18 @@ def run(params: dict, context: str = "") -> dict | bool:
             cmd = ["pdfunite", *[str(p) for p in pdfs], str(out_path)]
             res = subprocess.run(cmd, capture_output=True, text=True)
             if res.returncode != 0:
-                print(f"[GNOME Flow] pdfunite error: {res.stderr}")
+                print(f"[G-Flow] pdfunite error: {res.stderr}")
                 return False
             return {"context": str(out_path)}
         except FileNotFoundError:
-            print("[GNOME Flow] 'pdfunite' not found. Install 'poppler-utils'.")
+            print("[G-Flow] 'pdfunite' not found. Install 'poppler-utils'.")
             return False
 
     # --- Képátméretezés és formátumkonverzió (Pillow) ---
     try:
         from PIL import Image
     except ImportError:
-        print("[GNOME Flow] Pillow not installed. Install 'python3-pil'.")
+        print("[G-Flow] Pillow not installed. Install 'python3-pil'.")
         return False
 
     img_exts = {".jpg", ".jpeg", ".png", ".webp", ".bmp", ".tiff"}
@@ -165,7 +165,7 @@ def run(params: dict, context: str = "") -> dict | bool:
                         img_path.unlink(missing_ok=True)
                     outputs.append(str(target))
         except Exception as e:
-            print(f"[GNOME Flow] Image error ({img_path.name}): {e}")
+            print(f"[G-Flow] Image error ({img_path.name}): {e}")
 
     if not outputs:
         return False

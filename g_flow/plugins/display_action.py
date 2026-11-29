@@ -59,7 +59,7 @@ def _set_gsd_brightness(iface: str, pct: int):
         )
         return True
     except Exception as e:
-        print(f"[GNOME Flow] Brightness control ({iface}) failed: {e}")
+        print(f"[G-Flow] Brightness control ({iface}) failed: {e}")
         return False
 
 

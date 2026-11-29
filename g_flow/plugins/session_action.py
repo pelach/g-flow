@@ -47,5 +47,5 @@ def run(params: dict, context: str = "") -> bool:
             subprocess.run(["gnome-session-quit", "--logout", "--no-prompt"], check=False)
             return True
     except Exception as e:
-        print(f"[GNOME Flow] Session action '{act}' error: {e}")
+        print(f"[G-Flow] Session action '{act}' error: {e}")
     return False

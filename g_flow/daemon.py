@@ -78,16 +78,16 @@ class FlowDaemon:
         # SIGTERM (pl. pkill vagy systemd stop) tiszta kezelése
         GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, signal.SIGTERM, self._on_sigterm)
 
-        print("[GNOME Flow Daemon] Started and listening...")
+        print("[G-Flow Daemon] Started and listening...")
         try:
             self.loop.run()
         except KeyboardInterrupt:
-            print("\n[GNOME Flow Daemon] Shutting down.")
+            print("\n[G-Flow Daemon] Shutting down.")
         finally:
             self.cleanup()
 
     def _on_sigterm(self) -> bool:
-        print("\n[GNOME Flow Daemon] Received SIGTERM, shutting down.")
+        print("\n[G-Flow Daemon] Received SIGTERM, shutting down.")
         self.loop.quit()
         return False
 
@@ -128,7 +128,7 @@ class FlowDaemon:
                 if callable(stop_fn):
                     stop_fn()
             except Exception as e:
-                print(f"[GNOME Flow Daemon] Plugin cleanup error: {e}")
+                print(f"[G-Flow Daemon] Plugin cleanup error: {e}")
         self._plugin_stoppers.clear()
 
     def _on_bus_acquired(self, connection, name):
@@ -249,7 +249,7 @@ class FlowDaemon:
             if path not in active_flow_paths:
                 active_flow_paths.append(path)
 
-        # Az árva gnome-flow gyorsbillentyűk kulcsainak törlése dconf-ból
+        # Az árva g-flow gyorsbillentyűk kulcsainak törlése dconf-ból
         for old_path in existing_paths:
             if old_path.startswith(prefix) and old_path not in active_flow_paths:
                 stale = Gio.Settings.new_with_path(item_schema, old_path)

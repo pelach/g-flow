@@ -91,7 +91,7 @@ def run(params: dict, context: str = "") -> dict | bool:
     try:
         if provider == "openai":
             if not api_key:
-                print("[GNOME Flow] Ask AI: Missing OpenAI API key.")
+                print("[G-Flow] Ask AI: Missing OpenAI API key.")
                 return {"abort": True}
             url = "https://api.openai.com/v1/chat/completions"
             payload = {
@@ -110,7 +110,7 @@ def run(params: dict, context: str = "") -> dict | bool:
 
         elif provider == "gemini":
             if not api_key:
-                print("[GNOME Flow] Ask AI: Missing Gemini API key.")
+                print("[G-Flow] Ask AI: Missing Gemini API key.")
                 return {"abort": True}
             url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={api_key}"
             payload = {"contents": [{"parts": [{"text": full_prompt}]}]}
@@ -132,7 +132,7 @@ def run(params: dict, context: str = "") -> dict | bool:
                 return {"context": answer}
 
     except Exception as e:
-        print(f"[GNOME Flow] Ask AI ({provider}) error: {e}")
+        print(f"[G-Flow] Ask AI ({provider}) error: {e}")
         return {"abort": True}
 
     return False

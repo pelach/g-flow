@@ -165,7 +165,7 @@ def run(params: dict, context: str = "") -> dict | bool:
                 return False
             m = re.search(a1, context, flags=re.DOTALL)
             if not m:
-                print(f"[GNOME Flow] Regex '{a1}' did not match.")
+                print(f"[G-Flow] Regex '{a1}' did not match.")
                 return {"abort": True}
             extracted = m.group(1) if m.lastindex else m.group(0)
             return {"context": extracted.strip()}
@@ -204,7 +204,7 @@ def run(params: dict, context: str = "") -> dict | bool:
             return True
 
     except Exception as e:
-        print(f"[GNOME Flow] Text transform '{op}' error: {e}")
+        print(f"[G-Flow] Text transform '{op}' error: {e}")
         return {"abort": True}
 
     return False

@@ -117,12 +117,12 @@ def run(params: dict, context: str = "") -> dict | bool:
     collision = params.get("collision", "rename")
 
     if not raw_src:
-        print("[GNOME Flow] File operation skipped: empty source path.")
+        print("[G-Flow] File operation skipped: empty source path.")
         return False
 
     src = Path(os.path.expanduser(raw_src))
     if not src.exists():
-        print(f"[GNOME Flow] File operation skipped: source not found ({src}).")
+        print(f"[G-Flow] File operation skipped: source not found ({src}).")
         return False
 
     if not _matches_pattern(src.name, pattern):
@@ -141,7 +141,7 @@ def run(params: dict, context: str = "") -> dict | bool:
             return True
 
         if not raw_dst:
-            print(f"[GNOME Flow] File operation '{op}' requires a destination.")
+            print(f"[G-Flow] File operation '{op}' requires a destination.")
             return False
 
         dst_expanded = Path(os.path.expanduser(raw_dst))
@@ -174,5 +174,5 @@ def run(params: dict, context: str = "") -> dict | bool:
         return {"context": str(final_target)}
 
     except Exception as e:
-        print(f"[GNOME Flow] File operation '{op}' error: {e}")
+        print(f"[G-Flow] File operation '{op}' error: {e}")
         return False

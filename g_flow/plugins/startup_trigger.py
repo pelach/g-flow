@@ -4,7 +4,7 @@ MODE = "trigger"
 CATEGORY = "schedule"
 TYPE = "startup"
 LABEL = "Session / Daemon Startup"
-DESCRIPTION = "Triggers once when the GNOME session or GNOME Flow daemon starts."
+DESCRIPTION = "Triggers once when the GNOME session or G-Flow daemon starts."
 
 SCHEMA = [
     {

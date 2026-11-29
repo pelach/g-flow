@@ -33,7 +33,7 @@ const BRIDGE_IFACE = `
 </node>
 `;
 
-export default class GnomeFlowBridgeExtension extends Extension {
+export default class GFlowBridgeExtension extends Extension {
     enable() {
         this._selection = global.display.get_selection();
         this._clipboard = St.Clipboard.get_default();

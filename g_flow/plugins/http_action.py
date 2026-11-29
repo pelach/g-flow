@@ -81,7 +81,7 @@ def run(params: dict, context: str = "") -> dict | bool:
 
     try:
         data = body.encode("utf-8") if (method == "POST" and body) else None
-        headers = {"User-Agent": "GNOME-Flow/1.0"}
+        headers = {"User-Agent": "G-Flow/1.0"}
         if data and body.lstrip().startswith(("{", "[")):
             headers["Content-Type"] = "application/json"
 
@@ -115,5 +115,5 @@ def run(params: dict, context: str = "") -> dict | bool:
             return {"context": resp_text} if pass_resp else True
 
     except Exception as e:
-        print(f"[GNOME Flow] HTTP request/download failed: {e}")
+        print(f"[G-Flow] HTTP request/download failed: {e}")
         return False

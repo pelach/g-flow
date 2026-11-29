@@ -77,7 +77,7 @@ def start_watch(trigger, fire_callback):
             data_stream = Gio.DataInputStream.new(stdout)
             _read_line(data_stream)
     except Exception as e:
-        print(f"[GNOME Flow] headphones_trigger error: {e}")
+        print(f"[G-Flow] headphones_trigger error: {e}")
 
     def stop_watch():
         cancellable.cancel()

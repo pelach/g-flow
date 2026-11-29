@@ -84,7 +84,7 @@ class FlowEngine:
             try:
                 return bool(plugin.check(p))
             except Exception as e:
-                print(f"[GNOME Flow] Condition plugin '{ctype}' error: {e}")
+                print(f"[G-Flow] Condition plugin '{ctype}' error: {e}")
                 return False
 
         return True
@@ -98,14 +98,14 @@ class FlowEngine:
         _out_context: list[str] | None = None,
     ) -> bool:
         if _depth > 10:
-            print(f"[GNOME Flow] Max recursion depth reached at '{flow.name}'.")
+            print(f"[G-Flow] Max recursion depth reached at '{flow.name}'.")
             return False
 
         if not flow.enabled and not force:
             return False
 
         if not self.check_scope(flow):
-            print(f"[GNOME Flow] Skipped '{flow.name}' (validity scope not met).")
+            print(f"[G-Flow] Skipped '{flow.name}' (validity scope not met).")
             return False
 
         now = datetime.datetime.now()
@@ -121,7 +121,7 @@ class FlowEngine:
         }
         step_outputs: dict[str, str] = {}
 
-        print(f"[GNOME Flow] Running '{flow.name}' (trigger='{trigger_ctx}')")
+        print(f"[G-Flow] Running '{flow.name}' (trigger='{trigger_ctx}')")
         for idx, action in enumerate(flow.actions):
             res = self._run_action(
                 action,
@@ -133,7 +133,7 @@ class FlowEngine:
             )
             if isinstance(res, dict):
                 if res.get("abort"):
-                    print(f"[GNOME Flow] Aborted '{flow.name}' by action '{action.label}'.")
+                    print(f"[G-Flow] Aborted '{flow.name}' by action '{action.label}'.")
                     return False
                 if "set_var" in res:
                     vname, vval = res["set_var"]
@@ -189,9 +189,9 @@ class FlowEngine:
                 Gio.AppInfo.launch_default_for_uri(uri, None)
 
         elif atype == "notify":
-            title = sub(p.get("title", "GNOME Flow"))
+            title = sub(p.get("title", "G-Flow"))
             body = sub(p.get("body", ""))
-            subprocess.Popen(["notify-send", "-a", "GNOME Flow", title, body])
+            subprocess.Popen(["notify-send", "-a", "G-Flow", title, body])
 
         elif atype == "delay":
             sec = float(p.get("seconds", 1))
@@ -249,12 +249,12 @@ class FlowEngine:
 
             items = [item.strip() for item in context.split(sep) if item.strip()]
             if not items:
-                print("[GNOME Flow] For Each: no items to iterate.")
+                print("[G-Flow] For Each: no items to iterate.")
                 return None
 
             target_flow = next((f for f in load_flows() if f.id == target_id), None)
             if not target_flow:
-                print(f"[GNOME Flow] For Each: target flow '{target_id}' not found.")
+                print(f"[G-Flow] For Each: target flow '{target_id}' not found.")
                 return None
 
             results: list[str] = []
@@ -280,7 +280,7 @@ class FlowEngine:
                     resolved_params = {k: sub(v) for k, v in p.items()}
                     return plugin.run(resolved_params, context=context)
                 except Exception as e:
-                    print(f"[GNOME Flow] Action plugin '{atype}' error: {e}")
+                    print(f"[G-Flow] Action plugin '{atype}' error: {e}")
         return None
 
     def _trigger_chained_flows(self, finished_flow_id: str, context: str):

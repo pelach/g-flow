@@ -51,7 +51,7 @@ class PromptApp(Adw.Application):
         )
 
     def do_activate(self):
-        win = Adw.Window(application=self, title=cfg.get("title") or "GNOME Flow")
+        win = Adw.Window(application=self, title=cfg.get("title") or "G-Flow")
         win.set_default_size(420, -1)
         win.set_resizable(False)
 
@@ -148,5 +148,5 @@ def run(params: dict, context: str = "") -> dict | bool:
             return {"abort": True}
         return {"context": data.get("value", "")}
     except Exception as e:
-        print(f"[GNOME Flow] Prompt dialog error: {e}")
+        print(f"[G-Flow] Prompt dialog error: {e}")
         return {"abort": True}

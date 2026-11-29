@@ -71,7 +71,7 @@ def run(params: dict, context: str = "") -> bool:
     ]
 
     if not players:
-        print(f"[GNOME Flow] No matching MPRIS media player found (filter='{flt}').")
+        print(f"[G-Flow] No matching MPRIS media player found (filter='{flt}').")
         return False
 
     ok = False
@@ -90,6 +90,6 @@ def run(params: dict, context: str = "") -> bool:
             )
             ok = True
         except Exception as e:
-            print(f"[GNOME Flow] MPRIS call failed for {dest}: {e}")
+            print(f"[G-Flow] MPRIS call failed for {dest}: {e}")
 
     return ok
