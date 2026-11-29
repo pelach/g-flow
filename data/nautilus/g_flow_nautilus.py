@@ -5,7 +5,7 @@ gi.require_version("Nautilus", "4.0")
 from gi.repository import GObject, Gio, GLib, Nautilus
 
 
-class GnomeFlowMenuProvider(GObject.GObject, Nautilus.MenuProvider):
+class GFlowMenuProvider(GObject.GObject, Nautilus.MenuProvider):
     def get_file_items(self, files):
         if not files:
             return []
@@ -26,9 +26,9 @@ class GnomeFlowMenuProvider(GObject.GObject, Nautilus.MenuProvider):
             return []
 
         top_item = Nautilus.MenuItem(
-            name="GnomeFlow::RootMenu",
-            label="GNOME Flow",
-            tip="Run a GNOME Flow automation on selected files",
+            name="GFlow::RootMenu",
+            label="G-Flow",
+            tip="Run a G-Flow automation on selected files",
         )
         submenu = Nautilus.Menu()
         top_item.set_submenu(submenu)
@@ -36,7 +36,7 @@ class GnomeFlowMenuProvider(GObject.GObject, Nautilus.MenuProvider):
         payload = "\n".join(paths)
         for flow in flows:
             item = Nautilus.MenuItem(
-                name=f"GnomeFlow::Run::{flow['slug']}",
+                name=f"GFlow::Run::{flow['slug']}",
                 label=flow["name"],
             )
             item.connect("activate", self._on_activate, flow["slug"], payload)
@@ -80,4 +80,4 @@ class GnomeFlowMenuProvider(GObject.GObject, Nautilus.MenuProvider):
                 None,
             )
         except Exception as e:
-            print(f"[GNOME Flow Nautilus] RunFlow error: {e}")
+            print(f"[G-Flow Nautilus] RunFlow error: {e}")
