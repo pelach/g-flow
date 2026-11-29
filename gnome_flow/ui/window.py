@@ -208,7 +208,7 @@ class FlowEditorPage(Adw.NavigationPage):
             self.then_group.add(row)
             self.action_rows.append(row)
 
-    def _remove_action(self, idx: int):
+    def _remove_action(self, _btn, idx: int):
         self.flow.actions.pop(idx)
         self._refresh_actions()
 
@@ -396,20 +396,24 @@ class MainWindow(Adw.ApplicationWindow):
         def _on_dbus_done(bus, res):
             try:
                 bus.call_finish(res)
+            except GLib.Error as e:
+                # Csak akkor fusson lokálisan, ha maga a daemon szolgáltatás nem érhető el
+                if e.code in (Gio.DBusError.SERVICE_UNKNOWN, Gio.DBusError.NAME_HAS_NO_OWNER):
+                    _fallback_local()
             except Exception:
-                _fallback_local()
+                pass
 
         try:
             bus = Gio.bus_get_sync(Gio.BusType.SESSION, None)
             bus.call(
-                "org.gnome.Flow.Daemon",
-                "/org/gnome/Flow/Daemon",
-                "org.gnome.Flow.Daemon",
+                BUS_NAME,
+                OBJECT_PATH,
+                BUS_NAME,
                 "RunFlow",
                 GLib.Variant("(ss)", (target.slug, "")),
                 GLib.VariantType("(b)"),
                 Gio.DBusCallFlags.NONE,
-                2000,
+                -1,
                 None,
                 _on_dbus_done,
             )

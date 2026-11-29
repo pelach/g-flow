@@ -232,22 +232,24 @@ class BlockPickerDialog(Adw.Window):
 
             def _on_pick(_row, tok=token, pop=popover, ent=entry_row):
                 pop.popdown()
+                cur_text = ent.get_text()
+                pos = ent.get_position()
+                if pos == 0 and cur_text:
+                    pos = len(cur_text)
+                new_text = cur_text[:pos] + tok + cur_text[pos:]
+                ent.set_text(new_text)
                 ent.grab_focus()
-                bounds = ent.get_selection_bounds()
-                if bounds:
-                    start, end = bounds
-                    ent.delete_text(start, end)
-                    ent.insert_text(tok, start)
-                    ent.set_position(start + len(tok))
-                else:
-                    pos = ent.get_position()
-                    ent.insert_text(tok, pos)
-                    ent.set_position(pos + len(tok))
+                ent.set_position(pos + len(tok))
 
             row.connect("activated", _on_pick)
             listbox.append(row)
 
-        scroll = Gtk.ScrolledWindow(max_content_height=320, propagate_natural_height=True)
+        scroll = Gtk.ScrolledWindow(
+            min_content_width=300,
+            max_content_height=320,
+            propagate_natural_width=True,
+            propagate_natural_height=True,
+        )
         scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
         scroll.set_child(listbox)
         popover.set_child(scroll)
