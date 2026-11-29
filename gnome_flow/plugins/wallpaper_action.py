@@ -12,7 +12,7 @@ DESCRIPTION = "Change the desktop background image (applies to both light and da
 SCHEMA = [
     {
         "key": "path",
-        "type": "str",
+        "type": "entry",
         "title": "Image File Path (e.g. /home/pch/Pictures/wall.jpg)",
         "default": "",
     }
@@ -25,7 +25,7 @@ def format_subtitle(params: dict) -> str:
 
 
 def run(params: dict, context: str = "") -> bool:
-    raw_path = params.get("path", "").strip()
+    raw_path = (params.get("path", "").strip() or context).strip()
     if not raw_path:
         return False
 

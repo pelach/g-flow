@@ -12,7 +12,7 @@ DESCRIPTION = "Triggers immediately when text is copied to clipboard. Passes tex
 SCHEMA = [
     {
         "key": "regex",
-        "type": "str",
+        "type": "entry",
         "title": "Optional Regex Filter (leave empty for any text)",
         "default": "",
     }
@@ -27,7 +27,12 @@ def format_subtitle(params: dict) -> str:
 def start_watch(trigger, fire_callback):
     bus = Gio.bus_get_sync(Gio.BusType.SESSION, None)
     pattern_str = trigger.params.get("regex", "").strip()
-    compiled = re.compile(pattern_str) if pattern_str else None
+    compiled = None
+    if pattern_str:
+        try:
+            compiled = re.compile(pattern_str)
+        except re.error as e:
+            print(f"[GNOME Flow] Invalid clipboard regex '{pattern_str}': {e}")
 
     def on_clipboard_signal(_conn, _sender, _path, _iface, _signal, params, _data):
         (text,) = params.unpack()

@@ -52,7 +52,7 @@ def start_watch(trigger, fire_callback):
             return True
         return any(name_filter in n.lower() for n in names)
 
-    def on_signal(_conn, _sender, _path, _iface, _signal, params):
+    def on_signal(_conn, _sender, _path, _iface, _signal, params, _data):
         _total, _ext_count, ext_names = params.unpack()
         ext_list = list(ext_names)
 

@@ -229,7 +229,11 @@ class FlowEditorPage(Adw.NavigationPage):
         self._refresh_triggers()
 
     def _open_action_picker(self, _):
-        dlg = BlockPickerDialog("action", on_selected=self._on_action_added)
+        dlg = BlockPickerDialog(
+            "action",
+            on_selected=self._on_action_added,
+            prior_actions=list(self.flow.actions),
+        )
         dlg.set_transient_for(self.get_root())
         dlg.present()
 
@@ -265,7 +269,12 @@ class FlowEditorPage(Adw.NavigationPage):
             self.flow.actions[idx] = updated
             self._refresh_actions()
 
-        dlg = BlockPickerDialog("action", on_selected=on_updated, edit_block=self.flow.actions[idx])
+        dlg = BlockPickerDialog(
+            "action",
+            on_selected=on_updated,
+            edit_block=self.flow.actions[idx],
+            prior_actions=list(self.flow.actions[:idx]),
+        )
         dlg.set_transient_for(self.get_root())
         dlg.present()
 

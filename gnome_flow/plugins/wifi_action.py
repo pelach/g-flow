@@ -23,7 +23,7 @@ SCHEMA = [
     },
     {
         "key": "ssid",
-        "type": "str",
+        "type": "entry",
         "title": "Network Name / SSID (for Connect)",
         "default": "",
     },

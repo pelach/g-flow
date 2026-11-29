@@ -19,7 +19,7 @@ SCHEMA = [
     },
     {
         "key": "filter",
-        "type": "str",
+        "type": "entry",
         "title": "Device Name or MAC Filter (optional)",
         "default": "",
     },

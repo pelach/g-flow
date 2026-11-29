@@ -43,19 +43,24 @@ def format_subtitle(params: dict) -> str:
 
 
 def _set_gsd_brightness(iface: str, pct: int):
-    pct = max(0, min(100, pct))
-    bus = Gio.bus_get_sync(Gio.BusType.SESSION, None)
-    bus.call_sync(
-        "org.gnome.SettingsDaemon.Power",
-        "/org/gnome/SettingsDaemon/Power",
-        "org.freedesktop.DBus.Properties",
-        "Set",
-        GLib.Variant("(ssv)", (iface, "Brightness", GLib.Variant("i", pct))),
-        None,
-        Gio.DBusCallFlags.NONE,
-        -1,
-        None,
-    )
+    try:
+        pct = max(0, min(100, pct))
+        bus = Gio.bus_get_sync(Gio.BusType.SESSION, None)
+        bus.call_sync(
+            "org.gnome.SettingsDaemon.Power",
+            "/org/gnome/SettingsDaemon/Power",
+            "org.freedesktop.DBus.Properties",
+            "Set",
+            GLib.Variant("(ssv)", (iface, "Brightness", GLib.Variant("i", pct))),
+            None,
+            Gio.DBusCallFlags.NONE,
+            -1,
+            None,
+        )
+        return True
+    except Exception as e:
+        print(f"[GNOME Flow] Brightness control ({iface}) failed: {e}")
+        return False
 
 
 def run(params: dict, context: str = "") -> bool:
@@ -63,10 +68,11 @@ def run(params: dict, context: str = "") -> bool:
     val = int(params.get("value", 50))
 
     if target == "screen_brightness":
-        _set_gsd_brightness("org.gnome.SettingsDaemon.Power.Screen", val)
-    elif target == "kbd_brightness":
-        _set_gsd_brightness("org.gnome.SettingsDaemon.Power.Keyboard", val)
-    elif target == "screen_timeout":
+        return _set_gsd_brightness("org.gnome.SettingsDaemon.Power.Screen", val)
+    if target == "kbd_brightness":
+        return _set_gsd_brightness("org.gnome.SettingsDaemon.Power.Keyboard", val)
+    if target == "screen_timeout":
         settings = Gio.Settings.new("org.gnome.desktop.session")
         settings.set_uint("idle-delay", max(0, val))
-    return True
+        return True
+    return False

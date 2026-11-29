@@ -38,14 +38,17 @@ import json, sys
 import gi
 gi.require_version("Gtk", "4.0")
 gi.require_version("Adw", "1")
-from gi.repository import Gtk, Adw, Gdk
+from gi.repository import Gtk, Adw, Gdk, Gio
 
 cfg = json.loads(sys.argv[1])
 result = {"cancelled": True, "value": ""}
 
 class PromptApp(Adw.Application):
     def __init__(self):
-        super().__init__(application_id="org.gnome.Flow.Prompt")
+        super().__init__(
+            application_id="org.gnome.Flow.Prompt",
+            flags=Gio.ApplicationFlags.NON_UNIQUE,
+        )
 
     def do_activate(self):
         win = Adw.Window(application=self, title=cfg.get("title") or "GNOME Flow")

@@ -48,6 +48,7 @@ def _get_installed_process_options() -> list[tuple[str, str]]:
         items.append((proc_name, f"{title} ({proc_name})"))
     return items
 
+
 class ShortcutCaptureDialog(Adw.Window):
     """GNOME Beállítások stílusú gyorsbillentyű-rögzítő ablak."""
 
@@ -111,18 +112,15 @@ class ShortcutCaptureDialog(Adw.Window):
         self.add_controller(key_ctrl)
 
     def _on_key_pressed(self, _ctrl, keyval, _keycode, state):
-        # Csak módosító lenyomásakor még várunk a fő billentyűre
         if keyval in self.MODIFIER_KEYS:
             return True
 
         clean_state = state & Gtk.accelerator_get_default_mod_mask()
 
-        # Esc (módosító nélkül) -> megszakítás
         if keyval == Gdk.KEY_Escape and not clean_state:
             self.close()
             return True
 
-        # BackSpace (módosító nélkül) -> törlés
         if keyval == Gdk.KEY_BackSpace and not clean_state:
             self.on_captured("")
             self.close()
@@ -134,14 +132,22 @@ class ShortcutCaptureDialog(Adw.Window):
             self.close()
         return True
 
+
 class BlockPickerDialog(Adw.Window):
     """Kétpaneles választóablak: bal oldalon kategóriák, jobb oldalon a plugin űrlapok."""
 
-    def __init__(self, mode: str, on_selected, edit_block: Block | None = None):
+    def __init__(
+        self,
+        mode: str,
+        on_selected,
+        edit_block: Block | None = None,
+        prior_actions: list[Block] | None = None,
+    ):
         super().__init__()
         self.mode = mode
         self.on_selected = on_selected
         self.edit_block = edit_block
+        self.prior_actions = prior_actions or []
         self._category_pages: dict[str, Gtk.Widget] = {}
 
         titles = (
@@ -181,6 +187,74 @@ class BlockPickerDialog(Adw.Window):
 
         self._populate_categories()
 
+    def _get_available_tokens(self) -> list[tuple[str, str]]:
+        """Összegyűjti a beszúrható kontextus- és lépésváltozókat (macOS Magic Variables stílusban)."""
+        tokens: list[tuple[str, str]] = [
+            ("{trigger}", "Trigger Input (initial value)"),
+            ("{context}", "Previous Step Output"),
+        ]
+
+        seen_vars: set[str] = set()
+        for idx, act in enumerate(self.prior_actions, start=1):
+            tokens.append((f"{{step:{idx}}}", f"Step {idx}: {act.label}"))
+            if act.type == "text_transform" and act.params.get("operation") == "set_var":
+                vname = act.params.get("arg1", "").strip()
+                if vname and vname not in seen_vars:
+                    seen_vars.add(vname)
+                    tokens.append((f"{{var:{vname}}}", f"Variable: {vname}"))
+
+        tokens.extend([
+            ("{var:date}", "Current Date (YYYY-MM-DD)"),
+            ("{var:time}", "Current Time (HH:MM)"),
+        ])
+        return tokens
+
+    def _attach_var_inserter(self, entry_row: Adw.EntryRow):
+        """Hozzáad egy kompakt '{}' változó-beszúró gombot az Adw.EntryRow végére."""
+        if self.mode != "action":
+            return
+
+        menu_btn = Gtk.MenuButton(
+            label="{}",
+            tooltip_text="Insert Trigger, Step Output, or Variable",
+            valign=Gtk.Align.CENTER,
+        )
+        menu_btn.add_css_class("flat")
+
+        popover = Gtk.Popover()
+        listbox = Gtk.ListBox()
+        listbox.add_css_class("boxed-list")
+        listbox.set_selection_mode(Gtk.SelectionMode.NONE)
+
+        for token, desc in self._get_available_tokens():
+            row = Adw.ActionRow(title=GLib.markup_escape_text(desc, -1), subtitle=token)
+            row.set_activatable(True)
+
+            def _on_pick(_row, tok=token, pop=popover, ent=entry_row):
+                pop.popdown()
+                ent.grab_focus()
+                bounds = ent.get_selection_bounds()
+                if bounds:
+                    start, end = bounds
+                    ent.delete_text(start, end)
+                    ent.insert_text(tok, start)
+                    ent.set_position(start + len(tok))
+                else:
+                    pos = ent.get_position()
+                    ent.insert_text(tok, pos)
+                    ent.set_position(pos + len(tok))
+
+            row.connect("activated", _on_pick)
+            listbox.append(row)
+
+        scroll = Gtk.ScrolledWindow(max_content_height=320, propagate_natural_height=True)
+        scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        scroll.set_child(listbox)
+        popover.set_child(scroll)
+        menu_btn.set_popover(popover)
+
+        entry_row.add_suffix(menu_btn)
+
     def _add_category(self, key: str, title: str, icon_name: str, widget: Gtk.Widget):
         row = Gtk.ListBoxRow()
         box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10, margin_top=10, margin_bottom=10, margin_start=12, margin_end=12)
@@ -198,7 +272,6 @@ class BlockPickerDialog(Adw.Window):
             self.stack.set_visible_child_name(row.cat_key)
 
     def _populate_categories(self):
-        # 1. Speciális dinamikus listák (telepített appok és mentett flow-k)
         if self.mode == "trigger":
             self._add_category("flow", *CATEGORY_META["flow"], self._build_flow_trigger())
         elif self.mode == "action":
@@ -207,11 +280,9 @@ class BlockPickerDialog(Adw.Window):
         elif self.mode == "condition":
             self._add_category("flow", *CATEGORY_META["flow"], self._build_flow_condition())
 
-        # 2. Összes plugin automatikus betöltése SCHEMA alapján
         for plugin in get_plugins_by_mode(self.mode):
             self._mount_plugin(plugin)
 
-        # Szerkesztésnél a meglévő kategória kiválasztása
         target_row = None
         if self.edit_block:
             idx = 0
@@ -252,9 +323,10 @@ class BlockPickerDialog(Adw.Window):
             default_val = field.get("default")
             current_val = ep.get(key, default_val) if ep else default_val
 
-            if ftype == "entry":
+            if ftype in ("entry", "str"):
                 row = Adw.EntryRow(title=ftitle)
                 row.set_text(str(current_val or ""))
+                self._attach_var_inserter(row)
                 group.add(row)
                 readers[key] = lambda r=row: r.get_text().strip()
 
@@ -308,6 +380,7 @@ class BlockPickerDialog(Adw.Window):
             elif ftype == "path_picker":
                 entry = Adw.EntryRow(title=ftitle)
                 entry.set_text(str(current_val or ""))
+                self._attach_var_inserter(entry)
                 group.add(entry)
 
                 browse_row = Adw.ActionRow(title="Browse from Disk...")
@@ -521,7 +594,7 @@ class BlockPickerDialog(Adw.Window):
     def _build_flow_action(self) -> Gtk.Widget:
         page, group = self._wrap_page(
             "Control Another Flow",
-            "Enable, disable, toggle, or execute another saved flow (optionally filtered by {context}).",
+            "Enable, disable, toggle, or execute another saved flow (returns sub-flow output on Run).",
         )
         ep = self._edit_params("toggle_flow")
         mode_row = Adw.ComboRow(title="Operation")
@@ -534,6 +607,7 @@ class BlockPickerDialog(Adw.Window):
         cond_entry = Adw.EntryRow(title="Only If {context} Equals (optional, e.g. Munka)")
         if ep:
             cond_entry.set_text(ep.get("match_context", ""))
+        self._attach_var_inserter(cond_entry)
         group.add(cond_entry)
 
         def _sub(name: str, m: str) -> str:
@@ -579,7 +653,6 @@ class BlockPickerDialog(Adw.Window):
             )))
             group.add(row)
 
-        # --- 2. Csoport: Repeat Flow for Each Item (For Each ciklus) ---
         ep_each = self._edit_params("for_each")
         each_group = Adw.PreferencesGroup(
             title="Repeat Flow for Each Item",

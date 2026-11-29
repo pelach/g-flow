@@ -1,4 +1,5 @@
 import datetime
+import re
 import subprocess
 import time
 import gi
@@ -7,6 +8,9 @@ gi.require_version("Gio", "2.0")
 from gi.repository import Gio, GLib
 from .model import Flow, Block, load_flows, save_flows
 from .plugins import get_plugin
+
+_STEP_RE = re.compile(r"\{step:([a-zA-Z0-9_-]+)\}")
+_VAR_RE = re.compile(r"\{var:([a-zA-Z0-9_-]+)\}")
 
 
 class FlowEngine:
@@ -105,17 +109,28 @@ class FlowEngine:
             return False
 
         now = datetime.datetime.now()
+        trigger_ctx = str(context)
+        current_ctx = trigger_ctx
+
+        # Izolált futási névtér (csak ezen az egy futáson belül él)
         variables: dict[str, str] = {
-            "initial": context,
+            "initial": trigger_ctx,
             "date": now.strftime("%Y-%m-%d"),
             "time": now.strftime("%H:%M"),
             "datetime": now.strftime("%Y-%m-%d %H:%M"),
         }
+        step_outputs: dict[str, str] = {}
 
-        print(f"[GNOME Flow] Running '{flow.name}' (context='{context}')")
-        current_ctx = context
-        for action in flow.actions:
-            res = self._run_action(action, current_ctx, variables, _depth=_depth)
+        print(f"[GNOME Flow] Running '{flow.name}' (trigger='{trigger_ctx}')")
+        for idx, action in enumerate(flow.actions):
+            res = self._run_action(
+                action,
+                current_ctx,
+                trigger_ctx,
+                variables,
+                step_outputs,
+                _depth=_depth,
+            )
             if isinstance(res, dict):
                 if res.get("abort"):
                     print(f"[GNOME Flow] Aborted '{flow.name}' by action '{action.label}'.")
@@ -126,13 +141,26 @@ class FlowEngine:
                 if "context" in res:
                     current_ctx = str(res["context"])
 
+            # Minden lépés után rögzítjük az aktuális kimenetet sorszám és action.id alapján is
+            step_outputs[str(idx + 1)] = current_ctx
+            if action.id:
+                step_outputs[action.id] = current_ctx
+
         if _out_context is not None:
             _out_context.append(current_ctx)
 
         self._trigger_chained_flows(flow.id, current_ctx)
         return True
 
-    def _run_action(self, action: Block, context: str, variables: dict[str, str], _depth: int = 0):
+    def _run_action(
+        self,
+        action: Block,
+        context: str,
+        trigger_ctx: str,
+        variables: dict[str, str],
+        step_outputs: dict[str, str],
+        _depth: int = 0,
+    ):
         atype = action.type
         p = action.params
 
@@ -141,9 +169,10 @@ class FlowEngine:
                 return val
             if action.type == "text_transform" and p.get("operation") == "get_var" and not val.startswith("{"):
                 return variables.get(val.strip(), "")
-            out = val.replace("{context}", context)
-            for k, v in variables.items():
-                out = out.replace(f"{{var:{k}}}", v)
+
+            out = val.replace("{trigger}", trigger_ctx).replace("{context}", context)
+            out = _STEP_RE.sub(lambda m: step_outputs.get(m.group(1), ""), out)
+            out = _VAR_RE.sub(lambda m: variables.get(m.group(1), ""), out)
             return out
 
         if atype == "open_app":
@@ -174,7 +203,7 @@ class FlowEngine:
                 subprocess.Popen(cmd, shell=True)
 
         elif atype == "toggle_flow":
-            match_ctx = p.get("match_context", "").strip()
+            match_ctx = sub(p.get("match_context", "")).strip()
             if match_ctx and context.strip().lower() != match_ctx.lower():
                 return None
 
@@ -190,7 +219,16 @@ class FlowEngine:
                     or f.name.lower() == raw_target.lower()
                 ):
                     if mode == "run":
-                        self.execute_flow(f, context=context, force=True)
+                        sub_out: list[str] = []
+                        ok = self.execute_flow(
+                            f,
+                            context=context,
+                            force=True,
+                            _depth=_depth + 1,
+                            _out_context=sub_out,
+                        )
+                        if ok and sub_out:
+                            return {"context": sub_out[-1]}
                         return None
                     elif mode == "enable":
                         f.enabled = True
@@ -220,7 +258,7 @@ class FlowEngine:
                 return None
 
             results: list[str] = []
-            for idx, item in enumerate(items):
+            for item in items:
                 step_out: list[str] = []
                 ok = self.execute_flow(
                     target_flow,

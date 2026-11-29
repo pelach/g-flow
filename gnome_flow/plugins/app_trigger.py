@@ -45,12 +45,14 @@ def _is_process_running(target: str) -> bool:
                 continue
             try:
                 with open(os.path.join(entry.path, "comm"), "r", encoding="utf-8", errors="ignore") as f:
-                    if low in f.read().strip().lower():
+                    if f.read().strip().lower() == low:
                         return True
                 with open(os.path.join(entry.path, "cmdline"), "rb") as f:
-                    cmd = f.read().replace(b"\x00", b" ").decode("utf-8", errors="ignore").lower()
-                    if low in cmd:
-                        return True
+                    raw_args = f.read().split(b"\x00")
+                    if raw_args and raw_args[0]:
+                        exe_name = os.path.basename(raw_args[0].decode("utf-8", errors="ignore")).lower()
+                        if exe_name == low or low in exe_name:
+                            return True
             except OSError:
                 continue
     except Exception:

@@ -28,7 +28,11 @@ def start_watch(trigger, fire_callback):
     delay = max(0, int(trigger.params.get("delay", 3)))
     cancelled = False
 
+    timer_id = None
+
     def _on_fire():
+        nonlocal timer_id
+        timer_id = None
         if not cancelled:
             fire_callback(context="startup")
         return False
@@ -38,9 +42,10 @@ def start_watch(trigger, fire_callback):
     def stop_watch():
         nonlocal cancelled
         cancelled = True
-        try:
-            GLib.source_remove(timer_id)
-        except Exception:
-            pass
+        if timer_id is not None:
+            try:
+                GLib.source_remove(timer_id)
+            except Exception:
+                pass
 
     return stop_watch

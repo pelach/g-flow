@@ -74,4 +74,4 @@ def run(params: dict, context: str = "") -> bool:
             -1,
             None,
         )
-    return True
+    return {"context": filename}

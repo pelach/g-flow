@@ -22,7 +22,7 @@ SCHEMA = [
     },
     {
         "key": "mac",
-        "type": "str",
+        "type": "entry",
         "title": "Device MAC Address (e.g. AA:BB:CC:11:22:33)",
         "default": "",
     },

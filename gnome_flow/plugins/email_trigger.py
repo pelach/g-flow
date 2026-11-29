@@ -209,7 +209,7 @@ def start_watch(trigger, fire_callback):
                                 continue
 
                             ctx = f"{mail['sender']} — {mail['subject']}".strip(" —")
-                            GLib.idle_add(fire_callback, ctx)
+                            GLib.idle_add(lambda c=ctx: (fire_callback(context=c), False)[1])
             except Exception:
                 pass
 
