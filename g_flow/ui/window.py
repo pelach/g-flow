@@ -475,5 +475,5 @@ class GFlowApp(Adw.Application):
 
 
 def run_gui():
-    app = GfoFlowApp()
+    app = GFlowApp()
     app.run(None)
