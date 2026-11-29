@@ -11,13 +11,13 @@ from .model import Flow, load_flows, save_flows
 from .engine import FlowEngine
 from .plugins import discover_plugins, get_plugin
 
-BUS_NAME = "org.gnome.Flow.Daemon"
-OBJECT_PATH = "/org/gnome/Flow/Daemon"
+BUS_NAME = "io.github.pelach.GFlow.Daemon"
+OBJECT_PATH = "/io/github/pelach/GFlow/Daemon"
 
 # D-Bus interfész definíciója (ezen keresztül kommunikál a CLI és a GUI a daemonnal)
 DBUS_XML = """
 <node>
-  <interface name="org.gnome.Flow.Daemon">
+  <interface name="io.github.pelach.GFlow.Daemon">
     <method name="RunFlow">
       <arg type="s" name="name_or_slug" direction="in"/>
       <arg type="s" name="context" direction="in"/>
@@ -219,7 +219,7 @@ class FlowDaemon:
                             if stopper:
                                 self._plugin_stoppers.append(stopper)
                         except Exception as e:
-                            print(f"[GNOME Flow Daemon] Trigger plugin '{trig.type}' start error: {e}")
+                            print(f"[G-Flow Daemon] Trigger plugin '{trig.type}' start error: {e}")
 
         if self._session_bus:
             self._session_bus.emit_signal(
@@ -232,7 +232,7 @@ class FlowDaemon:
     def _sync_gnome_shortcuts(self, shortcuts: list[tuple[str, str, str]]):
         base_schema = "org.gnome.settings-daemon.plugins.media-keys"
         item_schema = f"{base_schema}.custom-keybinding"
-        prefix = "/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/gnome-flow-"
+        prefix = "/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/g-flow-"
 
         settings = Gio.Settings.new(base_schema)
         existing_paths = list(settings.get_strv("custom-keybindings"))
@@ -243,7 +243,7 @@ class FlowDaemon:
         for slug, name, accel in shortcuts:
             path = f"{prefix}{slug}/"
             item_settings = Gio.Settings.new_with_path(item_schema, path)
-            item_settings.set_string("name", f"GNOME Flow: {name}")
+            item_settings.set_string("name", f"G-Flow: {name}")
             item_settings.set_string("command", f"flow {slug}")
             item_settings.set_string("binding", accel)
             if path not in active_flow_paths:
@@ -306,7 +306,7 @@ class FlowDaemon:
                     if mount_path:
                         self._fire_trigger_type("drive_mounted", context=mount_path)
         except Exception as e:
-            print(f"[GNOME Flow Daemon] UDisks2 read error: {e}")
+            print(f"[G-Flow Daemon] UDisks2 read error: {e}")
         return False
 
     def _on_dir_changed(self, monitor, file, other_file, event_type, flow_id, trigger_id):
@@ -378,7 +378,7 @@ class FlowDaemon:
         for flow in load_flows():
             if flow.slug == target_slug or flow.name.lower() == name_or_slug.lower() or flow.id == name_or_slug:
                 return self.engine.execute_flow(flow, context=context, force=True)
-        print(f"[GNOME Flow] Flow not found: '{name_or_slug}'")
+        print(f"[G-Flow] Flow not found: '{name_or_slug}'")
         return False
 
     def toggle_by_name(self, name_or_slug: str) -> bool:

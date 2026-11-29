@@ -1,5 +1,5 @@
 [Unit]
-Description=GNOME Flow Background Automation Daemon
+Description=G-Flow Background Automation Daemon
 After=graphical-session.target
 PartOf=graphical-session.target
 

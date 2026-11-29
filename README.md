@@ -1,8 +1,8 @@
-# GNOME Flow
+# G-Flow
 
 **Visual IF-THEN desktop automation for GNOME & Libadwaita.**
 
-GNOME Flow lets you build event-driven automation rules (*When → Then*) with conditional validity gates (*Valid When*) for your GNOME desktop using a native GTK4 / Libadwaita interface, a lightweight background `systemd` user daemon, GNOME Shell & Nautilus integrations, and a CLI tool (`flow`).
+Flow lets you build event-driven automation rules (*When → Then*) with conditional validity gates (*Valid When*) for your GNOME desktop using a native GTK4 / Libadwaita interface, a lightweight background `systemd` user daemon, GNOME Shell & Nautilus integrations, and a CLI tool (`flow`).
 ---
 
 ## Screenshots
@@ -22,9 +22,9 @@ GNOME Flow lets you build event-driven automation rules (*When → Then*) with c
 - **Isolated Runs, Step Outputs & Variables (`{trigger}`, `{context}`, `{step:N}`, `{var:name}`):** Each flow execution runs in an isolated scope so concurrent triggers never collide. Pass data forward via `{context}`, always retain the initial trigger payload in `{trigger}`, reference any previous step's output directly via `{step:1}`, `{step:2}` (or the `{}` quick-insert picker in the UI), and use `{var:date}`, `{var:time}`, or custom variables.
 - **Sub-Flow Output Chaining & Loops:** Call another flow as a reusable function with **Control Another Flow (`Run Flow Now`)** — returning its final output back into `{context}` — or iterate over multi-line outputs and selected files with **Repeat Flow for Each Item (`for_each`)**.
 - **Top Bar & Nautilus Quick Actions:** Pin frequently used workflows directly to the **GNOME Top Bar** menu or trigger file-processing flows from the **Nautilus (Files) right-click context menu** with selected file paths passed automatically as `{context}`.
-- **Modular Plugin Architecture:** Every trigger, action, and condition is a self-contained drop-in Python module under `gnome_flow/plugins/` with declarative UI `SCHEMA` definitions.
+- **Modular Plugin Architecture:** Every trigger, action, and condition is a self-contained drop-in Python module under `g_flow/plugins/` with declarative UI `SCHEMA` definitions.
 - **Background Daemon (`systemd --user`):** Listens to D-Bus, GIO, UDisks2, Mutter IdleMonitor, GNOME Online Accounts, and GSettings events with minimal memory footprint (~15 MB).
-- **Native Wayland Shell Bridge:** Includes a companion GNOME Shell extension (`gnome-flow-bridge@pelach.github.com`) exposing Wayland clipboard changes, active window focus events, external monitor hotplugging, window tiling/management, and the top bar quick-run menu over session D-Bus.
+- **Native Wayland Shell Bridge:** Includes a companion GNOME Shell extension (`g-flow-bridge@pelach.github.com`) exposing Wayland clipboard changes, active window focus events, external monitor hotplugging, window tiling/management, and the top bar quick-run menu over session D-Bus.
 - **CLI Control:** Trigger rules manually from scripts, terminal aliases, or custom shortcuts (`flow <rule-name>`).
 
 ---
@@ -94,8 +94,8 @@ sudo apt install python3-gi gir1.2-gtk-4.0 gir1.2-adw-1 wireplumber bluez networ
 1. Clone the repository:
 
 ```bash
-git clone [https://github.com/pelach/gnome-flow.git](https://github.com/pelach/gnome-flow.git)
-cd gnome-flow
+git clone [https://github.com/pelach/g-flow.git](https://github.com/pelach/g-flow.git)
+cd g-flow
 ```
 
 2. Run the installer:
@@ -107,10 +107,10 @@ cd gnome-flow
 *(For development, `./install.sh --dev` symlinks the repository directory instead of copying files.)*
 
 3. **Activate Wayland Shell Bridge (first install only):**
-Log out and log back in once so GNOME Shell registers `gnome-flow-bridge@pelach.github.com`, then ensure it is enabled:
+Log out and log back in once so GNOME Shell registers `g-flow-bridge@pelach.github.com`, then ensure it is enabled:
 
 ```bash
-gnome-extensions enable gnome-flow-bridge@pelach.github.com
+gnome-extensions enable g-flow-bridge@pelach.github.com
 ```
 
 ### Uninstall
@@ -119,13 +119,13 @@ gnome-extensions enable gnome-flow-bridge@pelach.github.com
 ./install.sh uninstall
 ```
 
-*(Your saved rules in `~/.config/gnome-flow` are preserved.)*
+*(Your saved rules in `~/.config/g-flow` are preserved.)*
 
 ---
 
 ## Usage
 
-- **GUI:** Open **GNOME Flow** from your application grid or run `flow` in a terminal.
+- **GUI:** Open **G-Flow** from your application grid or run `flow` in a terminal.
 - **Top Bar & Files Menus:** Enable Show in Top Bar Menu or Show in Files Context Menu inside any flow's settings.
 - **Run a rule via CLI / Shortcut:**
 
@@ -136,14 +136,14 @@ flow <rule-name>
 - **Check background daemon status:**
 
 ```bash
-systemctl --user status gnome-flow-daemon.service
+systemctl --user status g-flow-daemon.service
 ```
 
 ---
 
 ## Writing Custom Plugins
 
-Create a `.py` file inside `gnome_flow/plugins/` defining:
+Create a `.py` file inside `g_flow/plugins/` defining:
 - `MODE`: `"trigger"`, `"action"`, or `"condition"`
 - `CATEGORY`, `TYPE`, `LABEL`, `DESCRIPTION`, and `SCHEMA`
 - Entry point function:
@@ -151,7 +151,7 @@ Create a `.py` file inside `gnome_flow/plugins/` defining:
   - `run(params, context="")` returning `bool` or `{"context": ...}`, `{"set_var": (name, val)}`, or `{"abort": True}` (for actions)
   - `check(params)` returning `bool` (for conditions)
 
-Restart the daemon (`systemctl --user restart gnome-flow-daemon.service`) to load new plugins automatically.
+Restart the daemon (`systemctl --user restart g-flow-daemon.service`) to load new plugins automatically.
 
 ---
 

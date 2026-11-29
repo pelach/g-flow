@@ -44,9 +44,9 @@ def start_watch(trigger, fire_callback):
 
     sub_id = bus.signal_subscribe(
         None,
-        "org.gnome.Flow.ShellBridge",
+        "io.github.pelach.GFlow.ShellBridge",
         "ClipboardChanged",
-        "/org/gnome/Flow/ShellBridge",
+        "/io/github/pelach/GFlow/ShellBridge",
         None,
         Gio.DBusSignalFlags.NONE,
         on_clipboard_signal,

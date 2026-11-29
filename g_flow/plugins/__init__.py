@@ -3,7 +3,7 @@ import os
 from pathlib import Path
 
 BUILTIN_PLUGINS_DIR = Path(__file__).resolve().parent
-USER_PLUGINS_DIR = Path(os.path.expanduser("~/.config/gnome-flow/plugins"))
+USER_PLUGINS_DIR = Path(os.path.expanduser("~/.config/g-flow/plugins"))
 
 # Regisztrált plug-inok: {block_type: module}
 _REGISTRY: dict[str, object] = {}
@@ -11,7 +11,7 @@ _LOADED = False
 
 
 def discover_plugins(force_reload: bool = False) -> dict[str, object]:
-    """Betölti a beépített és a felhasználói (~/.config/gnome-flow/plugins) modulokat."""
+    """Betölti a beépített és a felhasználói (~/.config/g-flow/plugins) modulokat."""
     global _LOADED
     if _LOADED and not force_reload:
         return _REGISTRY
@@ -32,7 +32,7 @@ def discover_plugins(force_reload: bool = False) -> dict[str, object]:
 
 
 def _load_single_plugin(filepath: Path):
-    mod_name = f"gnome_flow_plugin_{filepath.stem}"
+    mod_name = f"g_flow_plugin_{filepath.stem}"
     spec = importlib.util.spec_from_file_location(mod_name, filepath)
     if not spec or not spec.loader:
         return
@@ -44,7 +44,7 @@ def _load_single_plugin(filepath: Path):
         if block_type and mode in ("trigger", "action", "condition"):
             _REGISTRY[block_type] = module
     except Exception as e:
-        print(f"[GNOME Flow Plugin] Failed to load '{filepath.name}': {e}")
+        print(f"[G-Flow Plugin] Failed to load '{filepath.name}': {e}")
 
 
 def get_plugins_by_mode(mode: str) -> list[object]:

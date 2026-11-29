@@ -48,9 +48,9 @@ class GnomeFlowMenuProvider(GObject.GObject, Nautilus.MenuProvider):
         try:
             bus = Gio.bus_get_sync(Gio.BusType.SESSION, None)
             res = bus.call_sync(
-                "org.gnome.Flow.Daemon",
-                "/org/gnome/Flow/Daemon",
-                "org.gnome.Flow.Daemon",
+                "io.github.pelach.GFlow.Daemon",
+                "/io/github/pelach/GFlow/Daemon",
+                "io.github.pelach.GFlow.Daemon",
                 "ListFlows",
                 None,
                 GLib.VariantType("(s)"),
@@ -68,9 +68,9 @@ class GnomeFlowMenuProvider(GObject.GObject, Nautilus.MenuProvider):
         try:
             bus = Gio.bus_get_sync(Gio.BusType.SESSION, None)
             bus.call(
-                "org.gnome.Flow.Daemon",
-                "/org/gnome/Flow/Daemon",
-                "org.gnome.Flow.Daemon",
+                "io.github.pelach.GFlow.Daemon",
+                "/io/github/pelach/GFlow/Daemon",
+                "io.github.pelach.GFlow.Daemon",
                 "RunFlow",
                 GLib.Variant("(ss)", (slug, payload)),
                 GLib.VariantType("(b)"),

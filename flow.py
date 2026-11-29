@@ -12,9 +12,9 @@ import gi
 gi.require_version("Gio", "2.0")
 from gi.repository import Gio, GLib
 
-from gnome_flow.daemon import FlowDaemon, BUS_NAME, OBJECT_PATH
-from gnome_flow.engine import FlowEngine
-from gnome_flow.model import Flow, load_flows
+from g_flow.daemon import FlowDaemon, BUS_NAME, OBJECT_PATH
+from g_flow.engine import FlowEngine
+from g_flow.model import Flow, load_flows
 
 
 def get_daemon_proxy():
@@ -53,7 +53,7 @@ def ensure_daemon_running():
 def main():
     parser = argparse.ArgumentParser(
         prog="flow",
-        description="GNOME Flow - Visual event-driven desktop automation",
+        description="G-Flow - Visual event-driven desktop automation",
     )
     parser.add_argument(
         "flow_name",
@@ -153,7 +153,7 @@ def main():
 
     # 6. Paraméter nélkül: elindítja a daemont (ha még nem fut) és megnyitja a Libadwaita GUI-t
     ensure_daemon_running()
-    from gnome_flow.ui.window import run_gui
+    from g_flow.ui.window import run_gui
     run_gui()
 
 

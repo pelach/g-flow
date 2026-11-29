@@ -46,7 +46,7 @@ result = {"cancelled": True, "value": ""}
 class PromptApp(Adw.Application):
     def __init__(self):
         super().__init__(
-            application_id="org.gnome.Flow.Prompt",
+            application_id="io.github.pelach.GFlow.Prompt",
             flags=Gio.ApplicationFlags.NON_UNIQUE,
         )
 

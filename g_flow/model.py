@@ -4,7 +4,7 @@ from pathlib import Path
 from dataclasses import dataclass, field, asdict
 from typing import List, Dict, Any
 
-CONFIG_DIR = Path.home() / ".config" / "gnome-flow"
+CONFIG_DIR = Path.home() / ".config" / "g-flow"
 FLOWS_FILE = CONFIG_DIR / "flows.json"
 
 

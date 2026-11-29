@@ -11,7 +11,7 @@ import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
 
 const BRIDGE_IFACE = `
 <node>
-  <interface name="org.gnome.Flow.ShellBridge">
+  <interface name="io.github.pelach.GFlow.ShellBridge">
     <method name="ManageWindow">
       <arg type="s" name="app_filter" direction="in"/>
       <arg type="s" name="action" direction="in"/>
@@ -56,8 +56,8 @@ export default class GnomeFlowBridgeExtension extends Extension {
 
                     Gio.DBus.session.emit_signal(
                         null,
-                        '/org/gnome/Flow/ShellBridge',
-                        'org.gnome.Flow.ShellBridge',
+                        '/io/github/pelach/GFlow/ShellBridge',
+                        'io.github.pelach.GFlow.ShellBridge',
                         'ClipboardChanged',
                         new GLib.Variant('(s)', [trimmed])
                     );
@@ -73,8 +73,8 @@ export default class GnomeFlowBridgeExtension extends Extension {
             const title = win.get_title() || '';
             Gio.DBus.session.emit_signal(
                 null,
-                '/org/gnome/Flow/ShellBridge',
-                'org.gnome.Flow.ShellBridge',
+                '/io/github/pelach/GFlow/ShellBridge',
+                'io.github.pelach.GFlow.ShellBridge',
                 'FocusChanged',
                 new GLib.Variant('(ss)', [wmClass, title])
             );
@@ -82,7 +82,7 @@ export default class GnomeFlowBridgeExtension extends Extension {
 
         // 2. D-Bus metódusok regisztrálása (ablakkezeléshez)
         this._dbusImpl = Gio.DBusExportedObject.wrapJSObject(BRIDGE_IFACE, this);
-        this._dbusImpl.export(Gio.DBus.session, '/org/gnome/Flow/ShellBridge');
+        this._dbusImpl.export(Gio.DBus.session, '/io/github/pelach/GFlow/ShellBridge');
 
         // 3. Külső monitorok figyelése
         this._monitorManager = global.backend.get_monitor_manager();
@@ -100,11 +100,11 @@ export default class GnomeFlowBridgeExtension extends Extension {
             });
         });
         // 4. Felső panel gyorsindító menü
-        this._indicator = new PanelMenu.Button(0.0, 'GNOME Flow', false);
+        this._indicator = new PanelMenu.Button(0.0, 'G-Flow', false);
         this._indicator.visible = false;
 
         const icon = new St.Icon({
-            icon_name: 'org.gnome.Flow',
+            icon_name: 'io.github.pelach.GFlow',
             icon_size: 16,
             style_class: 'system-status-icon',
         });
@@ -115,14 +115,14 @@ export default class GnomeFlowBridgeExtension extends Extension {
                 this._rebuildPanelMenu();
         });
 
-        Main.panel.addToStatusArea('gnome-flow', this._indicator);
+        Main.panel.addToStatusArea('g-flow', this._indicator);
 
         // Frissítés, ha a démonban változtak a szabályok
         this._flowsUpdatedSubId = Gio.DBus.session.signal_subscribe(
             null,
-            'org.gnome.Flow.Daemon',
+            'io.github.pelach.GFlow.Daemon',
             'FlowsUpdated',
-            '/org/gnome/Flow/Daemon',
+            '/io/github/pelach/GFlow/Daemon',
             null,
             Gio.DBusSignalFlags.NONE,
             () => this._rebuildPanelMenu()
@@ -131,7 +131,7 @@ export default class GnomeFlowBridgeExtension extends Extension {
         // Frissítés akkor is, ha a démon csak a GNOME Shell után indul el
         this._daemonWatchId = Gio.bus_watch_name(
             Gio.BusType.SESSION,
-            'org.gnome.Flow.Daemon',
+            'io.github.pelach.GFlow.Daemon',
             Gio.BusNameWatcherFlags.NONE,
             () => this._rebuildPanelMenu(),
             () => {
@@ -289,7 +289,7 @@ export default class GnomeFlowBridgeExtension extends Extension {
             win.move_resize_frame(true, x, y, w, h);
             return true;
         } catch (e) {
-            logError(e, '[GNOME Flow Bridge] ManageWindow failed');
+            logError(e, '[G-Flow Bridge] ManageWindow failed');
             return false;
         }
     }
@@ -349,8 +349,8 @@ export default class GnomeFlowBridgeExtension extends Extension {
 
         Gio.DBus.session.emit_signal(
             null,
-            '/org/gnome/Flow/ShellBridge',
-            'org.gnome.Flow.ShellBridge',
+            '/io/github/pelach/GFlow/ShellBridge',
+            'io.github.pelach.GFlow.ShellBridge',
             'MonitorsChanged',
             new GLib.Variant('(iias)', [totalCount, externalNames.length, externalNames])
         );
@@ -360,9 +360,9 @@ export default class GnomeFlowBridgeExtension extends Extension {
             return;
 
         Gio.DBus.session.call(
-            'org.gnome.Flow.Daemon',
-            '/org/gnome/Flow/Daemon',
-            'org.gnome.Flow.Daemon',
+            'io.github.pelach.GFlow.Daemon',
+            '/io/github/pelach/GFlow/Daemon',
+            'io.github.pelach.GFlow.Daemon',
             'ListFlows',
             null,
             new GLib.VariantType('(s)'),
@@ -386,9 +386,9 @@ export default class GnomeFlowBridgeExtension extends Extension {
                         const item = new PopupMenu.PopupMenuItem(flow.name);
                         item.connect('activate', () => {
                             Gio.DBus.session.call(
-                                'org.gnome.Flow.Daemon',
-                                '/org/gnome/Flow/Daemon',
-                                'org.gnome.Flow.Daemon',
+                                'io.github.pelach.GFlow.Daemon',
+                                '/io/github/pelach/GFlow/Daemon',
+                                'io.github.pelach.GFlow.Daemon',
                                 'RunFlow',
                                 new GLib.Variant('(ss)', [flow.slug, '']),
                                 new GLib.VariantType('(b)'),
@@ -402,7 +402,7 @@ export default class GnomeFlowBridgeExtension extends Extension {
                     }
 
                     this._indicator.menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
-                    const openGui = new PopupMenu.PopupMenuItem('Open GNOME Flow...');
+                    const openGui = new PopupMenu.PopupMenuItem('Open G-Flow...');
                     openGui.connect('activate', () => {
                         GLib.spawn_command_line_async('flow');
                     });

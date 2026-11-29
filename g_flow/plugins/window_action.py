@@ -76,8 +76,8 @@ def run(params: dict, context: str = "") -> bool:
         bus = Gio.bus_get_sync(Gio.BusType.SESSION, None)
         res = bus.call_sync(
             "org.gnome.Shell",
-            "/org/gnome/Flow/ShellBridge",
-            "org.gnome.Flow.ShellBridge",
+            "/io/github/pelach/GFlow/ShellBridge",
+            "io.github.pelach.GFlow.ShellBridge",
             "ManageWindow",
             GLib.Variant("(ss)", (app_filter, layout)),
             GLib.VariantType("(b)"),

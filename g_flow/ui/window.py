@@ -308,10 +308,10 @@ class FlowEditorPage(Adw.NavigationPage):
         self._validate_name()
 
 class MainWindow(Adw.ApplicationWindow):
-    """A GNOME Flow főablaka."""
+    """A G-Flow főablaka."""
 
     def __init__(self, app):
-        super().__init__(application=app, title="GNOME Flow")
+        super().__init__(application=app, title="G-Flow")
         self.set_default_size(640, 620)
         self.engine = FlowEngine(on_flows_changed=self._reload_list)
 
@@ -319,7 +319,7 @@ class MainWindow(Adw.ApplicationWindow):
         self.set_content(self.nav)
 
         # Főoldal felépítése
-        self.home_page = Adw.NavigationPage(title="GNOME Flow")
+        self.home_page = Adw.NavigationPage(title="G-Flow")
         toolbar = Adw.ToolbarView()
         header = Adw.HeaderBar()
 
@@ -463,9 +463,9 @@ class MainWindow(Adw.ApplicationWindow):
         self._reload_list()
 
 
-class GnomeFlowApp(Adw.Application):
+class GFlowApp(Adw.Application):
     def __init__(self):
-        super().__init__(application_id="org.gnome.Flow")
+        super().__init__(application_id="io.github.pelach.GFlow")
 
     def do_activate(self):
         win = self.props.active_window

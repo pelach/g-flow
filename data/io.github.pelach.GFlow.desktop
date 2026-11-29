@@ -1,13 +1,13 @@
 [Desktop Entry]
 Version=1.0
 Type=Application
-Name=GNOME Flow
+Name=G-Flow
 GenericName=Desktop Automation
 Comment=Visual IF-THEN workflow automation for GNOME
 Exec=flow
-Icon=org.gnome.Flow
+Icon=io.github.pelach.GFlow
 Terminal=false
 Categories=Utility;System;GTK;
 Keywords=automation;workflow;macro;shortcut;trigger;routine;
 StartupNotify=true
-StartupWMClass=org.gnome.Flow
+StartupWMClass=io.github.pelach.GFlow

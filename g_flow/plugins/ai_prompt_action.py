@@ -58,10 +58,10 @@ def _resolve_api_key(provider: str, explicit_key: str) -> str:
     env_name = env_map.get(provider, "")
     if env_name and os.environ.get(env_name):
         return os.environ[env_name].strip()
-    # Opcionális kiolvasás GNOME Keyringből (secret-tool store --label="gnome-flow-openai" service gnome-flow provider openai)
+    # Opcionális kiolvasás GNOME Keyringből (secret-tool store --label="g-flow-openai" service g-flow provider openai)
     try:
         res = subprocess.run(
-            ["secret-tool", "lookup", "service", "gnome-flow", "provider", provider],
+            ["secret-tool", "lookup", "service", "g-flow", "provider", provider],
             capture_output=True,
             text=True,
             timeout=2,
