@@ -555,7 +555,10 @@ class BlockPickerDialog(Adw.Window):
             group.add(Adw.ActionRow(title="No other flows available yet"))
             return page
         for f in flows:
-            row = Adw.ActionRow(title=f.name, subtitle=f"CLI: flow {f.slug}")
+            row = Adw.ActionRow(
+                title=GLib.markup_escape_text(f.name, -1),
+                subtitle=f"CLI: flow {f.slug}",
+            )
             row.set_activatable(True)
             row.add_suffix(Gtk.Image.new_from_icon_name("go-next-symbolic"))
             row.connect("activated", lambda _, target=f: self._finish(Block(category="flow", type="flow_finished", label="After Flow Finishes", subtitle=target.name, params={"flow_id": target.id})))
@@ -574,7 +577,10 @@ class BlockPickerDialog(Adw.Window):
 
         apps = sorted([a for a in Gio.AppInfo.get_all() if a.should_show()], key=lambda a: (a.get_name() or "").lower())
         for app in apps:
-            row = Adw.ActionRow(title=app.get_name() or "Unknown", subtitle=app.get_id() or "")
+            row = Adw.ActionRow(
+                title=GLib.markup_escape_text(app.get_name() or "Unknown", -1),
+                subtitle=GLib.markup_escape_text(app.get_id() or "", -1),
+            )
             if gicon := app.get_icon():
                 img = Gtk.Image.new_from_gicon(gicon)
                 img.set_pixel_size(24)
@@ -637,7 +643,10 @@ class BlockPickerDialog(Adw.Window):
         saved_flows = load_flows()
 
         for f in saved_flows:
-            row = Adw.ActionRow(title=f.name, subtitle=f"CLI: flow {f.slug}")
+            row = Adw.ActionRow(
+                title=GLib.markup_escape_text(f.name, -1),
+                subtitle=f"CLI: flow {f.slug}",
+            )
             if ep and ep.get("flow_id") == f.id:
                 row.add_suffix(Gtk.Image.new_from_icon_name("object-select-symbolic"))
             row.set_activatable(True)
@@ -669,7 +678,10 @@ class BlockPickerDialog(Adw.Window):
             each_group.add(Adw.ActionRow(title="No saved flows available yet"))
         else:
             for f in saved_flows:
-                row = Adw.ActionRow(title=f.name, subtitle=f"CLI: flow {f.slug}")
+                row = Adw.ActionRow(
+                    title=GLib.markup_escape_text(f.name, -1),
+                    subtitle=f"CLI: flow {f.slug}",
+                )
                 if ep_each and ep_each.get("flow_id") == f.id:
                     row.add_suffix(Gtk.Image.new_from_icon_name("object-select-symbolic"))
                 row.set_activatable(True)
@@ -693,7 +705,9 @@ class BlockPickerDialog(Adw.Window):
         page, group = self._wrap_page("Another Flow State", "Valid only while the selected flow is enabled.")
         ep = self._edit_params("flow_enabled")
         for f in load_flows():
-            row = Adw.ActionRow(title=f.name)
+            row = Adw.ActionRow(
+                title=GLib.markup_escape_text(f.name, -1),
+            )
             if ep and ep.get("flow_id") == f.id:
                 row.add_suffix(Gtk.Image.new_from_icon_name("object-select-symbolic"))
             row.set_activatable(True)

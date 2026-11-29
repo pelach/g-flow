@@ -191,7 +191,13 @@ class FlowEngine:
         elif atype == "notify":
             title = sub(p.get("title", "G-Flow"))
             body = sub(p.get("body", ""))
-            subprocess.Popen(["notify-send", "-a", "G-Flow", title, body])
+            subprocess.Popen([
+                "notify-send",
+                "-a", "G-Flow",
+                "-i", "io.github.pelach.GFlow",
+                title,
+                body,
+            ])
 
         elif atype == "delay":
             sec = float(p.get("seconds", 1))
