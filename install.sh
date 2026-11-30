@@ -6,6 +6,7 @@ APP_DIR="$HOME/.local/share/g-flow"
 BIN_DIR="$HOME/.local/bin"
 DESKTOP_DIR="$HOME/.local/share/applications"
 ICON_DIR="$HOME/.local/share/icons/hicolor/scalable/apps"
+SYMBOLIC_ICON_DIR="$HOME/.local/share/icons/hicolor/symbolic/apps"
 SYSTEMD_DIR="$HOME/.config/systemd/user"
 EXT_UUID="g-flow-bridge@pelach.github.com"
 EXT_DIR="$HOME/.local/share/gnome-shell/extensions/$EXT_UUID"
@@ -25,6 +26,7 @@ uninstall() {
     rm -f "$BIN_DIR/flow"
     rm -f "$DESKTOP_DIR/io.github.pelach.GFlow.desktop" "$DESKTOP_DIR/org.gnome.Flow.desktop"
     rm -f "$ICON_DIR/io.github.pelach.GFlow.svg" "$ICON_DIR/org.gnome.Flow.svg"
+    rm -f "$SYMBOLIC_ICON_DIR/io.github.pelach.GFlow-symbolic.svg"
     rm -rf "$APP_DIR"
     rm -rf "$EXT_DIR"
 
@@ -44,7 +46,7 @@ if [ "$1" = "uninstall" ] || [ "$1" = "--uninstall" ]; then
     exit 0
 fi
 
-mkdir -p "$BIN_DIR" "$DESKTOP_DIR" "$ICON_DIR" "$SYSTEMD_DIR" "$(dirname "$EXT_DIR")"
+mkdir -p "$BIN_DIR" "$DESKTOP_DIR" "$ICON_DIR" "$SYMBOLIC_ICON_DIR" "$SYSTEMD_DIR" "$(dirname "$EXT_DIR")"
 
 # Régi /usr/local/bin/flow figyelmeztetés, ha maradt korábbi tesztből
 if [ -f "/usr/local/bin/flow" ]; then
@@ -97,8 +99,11 @@ exec python3 "$APP_DIR/flow.py" "\$@"
 EOF
 chmod +x "$BIN_DIR/flow"
 
-# Ikon és .desktop fájl telepítése
+# Ikonok és .desktop fájl telepítése
 cp "$REPO_DIR/data/io.github.pelach.GFlow.svg" "$ICON_DIR/"
+if [ -f "$REPO_DIR/data/io.github.pelach.GFlow-symbolic.svg" ]; then
+    cp "$REPO_DIR/data/io.github.pelach.GFlow-symbolic.svg" "$SYMBOLIC_ICON_DIR/"
+fi
 sed "s|^Exec=flow$|Exec=$BIN_DIR/flow|" "$REPO_DIR/data/io.github.pelach.GFlow.desktop" > "$DESKTOP_DIR/io.github.pelach.GFlow.desktop"
 update-desktop-database "$DESKTOP_DIR" 2>/dev/null || true
 gtk-update-icon-cache -f -t "$HOME/.local/share/icons/hicolor" 2>/dev/null || true
