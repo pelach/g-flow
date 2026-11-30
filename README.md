@@ -18,15 +18,15 @@ Flow lets you build event-driven automation rules (*When → Then*) with conditi
 
 ## Features
 
-- **Visual Rule Editor (GTK4 / Libadwaita):** Create, reorder, test, and toggle automation rules with `AND` / `OR` trigger logic, time/day schedules, and conditional validity gates (*Valid When*).
+- **Card Grid & List Views with Smart Sidebar:** Browse your flows as color-coded gradient cards (with automatic contrast-aware text/icons) or switch to a detailed list view. Filter instantly using built-in smart views (**All Flows**, **Manual / CLI**, **Automations**, **Keyboard Shortcuts**, **Top Bar Menu**, **Files Quick Actions**, **Desktop Widget**) or organize rules into custom **Categories**.
+- **Visual Rule Editor (GTK4 / Libadwaita):** Create, reorder, test, and toggle automation rules with `AND` / `OR` trigger logic, custom card colors (via native GNOME `Gtk.ColorDialogButton`), symbolic icons, time/day schedules, and conditional validity gates (*Valid When*).
 - **Isolated Runs, Step Outputs & Variables (`{trigger}`, `{context}`, `{step:N}`, `{var:name}`):** Each flow execution runs in an isolated scope so concurrent triggers never collide. Pass data forward via `{context}`, always retain the initial trigger payload in `{trigger}`, reference any previous step's output directly via `{step:1}`, `{step:2}` (or the `{}` quick-insert picker in the UI), and use `{var:date}`, `{var:time}`, or custom variables.
 - **Sub-Flow Output Chaining & Loops:** Call another flow as a reusable function with **Control Another Flow (`Run Flow Now`)** — returning its final output back into `{context}` — or iterate over multi-line outputs and selected files with **Repeat Flow for Each Item (`for_each`)**.
-- **Top Bar & Nautilus Quick Actions:** Pin frequently used workflows directly to the **GNOME Top Bar** menu or trigger file-processing flows from the **Nautilus (Files) right-click context menu** with selected file paths passed automatically as `{context}`.
+- **Top Bar, Nautilus & `grid-desktop` Widget Integration:** Pin frequently used workflows directly to the **GNOME Top Bar** menu, trigger file-processing flows from the **Nautilus (Files) right-click context menu** (passing selected file paths as `{context}`), or pin color-coded cards to the **[grid-desktop](https://github.com/pelach/grid-desktop)** G-Flow widget with live `Gio.FileMonitor` syncing.
 - **Modular Plugin Architecture:** Every trigger, action, and condition is a self-contained drop-in Python module under `g_flow/plugins/` with declarative UI `SCHEMA` definitions.
 - **Background Daemon (`systemd --user`):** Listens to D-Bus, GIO, UDisks2, Mutter IdleMonitor, GNOME Online Accounts, and GSettings events with minimal memory footprint (~15 MB).
 - **Native Wayland Shell Bridge:** Includes a companion GNOME Shell extension (`g-flow-bridge@pelach.github.com`) exposing Wayland clipboard changes, active window focus events, external monitor hotplugging, window tiling/management, and the top bar quick-run menu over session D-Bus.
 - **CLI Control:** Trigger rules manually from scripts, terminal aliases, or custom shortcuts (`flow <rule-name>`).
-
 ---
 
 ## Built-in Triggers, Actions & Conditions
@@ -126,7 +126,7 @@ gnome-extensions enable g-flow-bridge@pelach.github.com
 ## Usage
 
 - **GUI:** Open **G-Flow** from your application grid or run `flow` in a terminal.
-- **Top Bar & Files Menus:** Enable Show in Top Bar Menu or Show in Files Context Menu inside any flow's settings.
+- **Quick-Access Integrations:** Enable **Show in Top Bar Menu, Show in Files Context Menu,** or **Show in Desktop Widget** inside any flow's editor.
 - **Run a rule via CLI / Shortcut:**
 
 ```bash
