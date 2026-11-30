@@ -1,7 +1,8 @@
+import threading
 import gi
 gi.require_version("Gtk", "4.0")
 gi.require_version("Adw", "1")
-from gi.repository import Gtk, Adw, Gio, GLib
+from gi.repository import Gtk, Adw, Gio, Gdk, GLib
 
 from ..model import Flow, Block, load_flows, save_flows
 from ..engine import FlowEngine
@@ -9,7 +10,33 @@ from ..daemon import BUS_NAME, OBJECT_PATH
 from .picker import BlockPickerDialog
 from .scope import ValidityScopeDialog
 
-import threading
+PRESET_ICONS = [
+    "system-run-symbolic",
+    "utilities-terminal-symbolic",
+    "media-playback-start-symbolic",
+    "audio-speakers-symbolic",
+    "audio-headphones-symbolic",
+    "folder-symbolic",
+    "folder-download-symbolic",
+    "document-edit-symbolic",
+    "weather-clear-night-symbolic",
+    "weather-clear-symbolic",
+    "preferences-desktop-display-symbolic",
+    "preferences-system-symbolic",
+    "network-wireless-symbolic",
+    "bluetooth-active-symbolic",
+    "battery-good-symbolic",
+    "alarm-symbolic",
+    "input-keyboard-symbolic",
+    "edit-paste-symbolic",
+    "web-browser-symbolic",
+    "camera-photo-symbolic",
+    "star-large-symbolic",
+    "emblem-favorite-symbolic",
+    "applications-games-symbolic",
+    "applications-development-symbolic",
+]
+
 
 def notify_daemon_reload():
     """Szól a háttérben futó daemonnak D-Bus-on, hogy töltse újra a szabályokat."""
@@ -24,8 +51,78 @@ def notify_daemon_reload():
         pass
 
 
+def rgba_to_hex(rgba: Gdk.RGBA) -> str:
+    r = max(0, min(255, int(round(rgba.red * 255))))
+    g = max(0, min(255, int(round(rgba.green * 255))))
+    b = max(0, min(255, int(round(rgba.blue * 255))))
+    return f"#{r:02x}{g:02x}{b:02x}"
+
+
+def build_dynamic_card_css(flows: list[Flow]) -> str:
+    """Legenerálja az összes flow kártyájának színátmenetes és kontrasztos CSS szabályát."""
+    rules = [
+        """
+        .gflow-card {
+            border-radius: 16px;
+            padding: 14px;
+            box-shadow: 0 2px 6px rgba(0, 0, 0, 0.16);
+            transition: transform 120ms ease, box-shadow 120ms ease;
+        }
+        .gflow-card:hover {
+            box-shadow: 0 5px 14px rgba(0, 0, 0, 0.26);
+        }
+        .gflow-card-btn {
+            border-radius: 999px;
+            min-width: 28px;
+            min-height: 28px;
+            padding: 2px;
+        }
+        .gflow-badge {
+            font-size: 0.78em;
+            font-weight: 700;
+            padding: 2px 8px;
+            border-radius: 999px;
+            background-color: alpha(currentColor, 0.12);
+        }
+        """
+    ]
+
+    for f in flows:
+        rgba = Gdk.RGBA()
+        if not rgba.parse(f.color or "#3584e4"):
+            rgba.parse("#3584e4")
+
+        r1, g1, b1 = min(1.0, rgba.red * 1.12), min(1.0, rgba.green * 1.12), min(1.0, rgba.blue * 1.12)
+        r2, g2, b2 = rgba.red * 0.80, rgba.green * 0.80, rgba.blue * 0.80
+
+        luminance = 0.2126 * rgba.red + 0.7152 * rgba.green + 0.0722 * rgba.blue
+        fg = "#1c1c1e" if luminance > 0.58 else "#ffffff"
+        btn_bg = "rgba(0, 0, 0, 0.12)" if luminance > 0.58 else "rgba(255, 255, 255, 0.18)"
+        btn_hover = "rgba(0, 0, 0, 0.22)" if luminance > 0.58 else "rgba(255, 255, 255, 0.30)"
+
+        c_top = f"rgb({int(r1 * 255)}, {int(g1 * 255)}, {int(b1 * 255)})"
+        c_bot = f"rgb({int(r2 * 255)}, {int(g2 * 255)}, {int(b2 * 255)})"
+
+        rules.append(
+            f"""
+            .gflow-card-{f.id} {{
+                background-image: linear-gradient(145deg, {c_top}, {c_bot});
+                color: {fg};
+            }}
+            .gflow-card-{f.id} .gflow-card-btn {{
+                background-color: {btn_bg};
+                color: {fg};
+            }}
+            .gflow-card-{f.id} .gflow-card-btn:hover {{
+                background-color: {btn_hover};
+            }}
+            """
+        )
+    return "\n".join(rules)
+
+
 class FlowEditorPage(Adw.NavigationPage):
-    """Egyetlen automatizmus szerkesztő nézete (When / Then / Validity Scope)."""
+    """Egyetlen automatizmus szerkesztő nézete (Appearance / Metadata / When / Then / Scope)."""
 
     def __init__(self, flow: Flow, is_new: bool, on_save_callback, on_delete_callback):
         super().__init__(title=flow.name if not is_new else "New Automation")
@@ -36,6 +133,7 @@ class FlowEditorPage(Adw.NavigationPage):
 
         self.trigger_rows = []
         self.action_rows = []
+        self._selected_icon = flow.icon or "system-run-symbolic"
 
         toolbar = Adw.ToolbarView()
         header = Adw.HeaderBar()
@@ -47,10 +145,9 @@ class FlowEditorPage(Adw.NavigationPage):
             header.pack_end(del_btn)
 
         toolbar.add_top_bar(header)
-
         page = Adw.PreferencesPage()
 
-        # 0. Név és CLI azonosító
+        # 0. Név, kategória, szín, ikon és integrációk
         info_group = Adw.PreferencesGroup()
         self.name_entry = Adw.EntryRow(title="Automation Name")
         self.name_entry.set_text(flow.name)
@@ -62,6 +159,62 @@ class FlowEditorPage(Adw.NavigationPage):
             subtitle=f"flow {Flow.make_slug(flow.name)}",
         )
         info_group.add(self.slug_row)
+
+        # Kategória sor (szabadon írható + meglévő kategóriák legördülője)
+        self.category_entry = Adw.EntryRow(title="Category / Folder (optional)")
+        self.category_entry.set_text(flow.category or "")
+        existing_cats = sorted({f.category.strip() for f in load_flows() if f.category and f.category.strip()})
+        if existing_cats:
+            cat_btn = Gtk.MenuButton(
+                icon_name="pan-down-symbolic",
+                tooltip_text="Choose Existing Category",
+                valign=Gtk.Align.CENTER,
+            )
+            cat_btn.add_css_class("flat")
+            cat_pop = Gtk.Popover()
+            cat_list = Gtk.ListBox()
+            cat_list.add_css_class("boxed-list")
+            cat_list.set_selection_mode(Gtk.SelectionMode.NONE)
+            for cat in existing_cats:
+                crow = Adw.ActionRow(title=GLib.markup_escape_text(cat, -1))
+                crow.set_activatable(True)
+                crow.connect("activated", lambda _r, c=cat, p=cat_pop: (self.category_entry.set_text(c), p.popdown()))
+                cat_list.append(crow)
+            cat_pop.set_child(cat_list)
+            cat_btn.set_popover(cat_pop)
+            self.category_entry.add_suffix(cat_btn)
+        info_group.add(self.category_entry)
+
+        # Kártya színe (GNOME natív Gtk.ColorDialogButton)
+        color_row = Adw.ActionRow(
+            title="Card Color",
+            subtitle="Choose background color for card and widget view",
+        )
+        color_dialog = Gtk.ColorDialog(title="Choose Flow Color", with_alpha=False)
+        self.color_btn = Gtk.ColorDialogButton(dialog=color_dialog, valign=Gtk.Align.CENTER)
+        init_rgba = Gdk.RGBA()
+        if not init_rgba.parse(flow.color or "#3584e4"):
+            init_rgba.parse("#3584e4")
+        self.color_btn.set_rgba(init_rgba)
+        color_row.add_suffix(self.color_btn)
+        info_group.add(color_row)
+
+        # Kártya ikonja (Popover ikonrács + egyéni ikonnév)
+        icon_row = Adw.ActionRow(
+            title="Card Icon",
+            subtitle=self._selected_icon,
+        )
+        self.icon_row = icon_row
+        self.icon_preview = Gtk.Image.new_from_icon_name(self._selected_icon)
+        self.icon_preview.set_pixel_size(20)
+
+        icon_btn = Gtk.MenuButton(valign=Gtk.Align.CENTER, tooltip_text="Select Icon")
+        icon_btn.set_child(self.icon_preview)
+        icon_btn.set_popover(self._build_icon_popover(icon_btn))
+        icon_row.add_suffix(icon_btn)
+        info_group.add(icon_row)
+
+        # Megjelenési kapcsolók (Top Bar, Nautilus, Desktop Widget)
         self.menu_switch = Adw.SwitchRow(
             title="Show in Top Bar Menu",
             subtitle="Pin this automation to the GNOME panel quick-run menu",
@@ -75,6 +228,13 @@ class FlowEditorPage(Adw.NavigationPage):
             active=flow.show_in_files_menu,
         )
         info_group.add(self.files_menu_switch)
+
+        self.widget_switch = Adw.SwitchRow(
+            title="Show in Desktop Widget",
+            subtitle="Display this card in the grid-desktop G-Flow widget",
+            active=flow.show_in_widget,
+        )
+        info_group.add(self.widget_switch)
 
         page.add(info_group)
 
@@ -99,7 +259,7 @@ class FlowEditorPage(Adw.NavigationPage):
         self.then_group.set_header_suffix(add_act_btn)
         page.add(self.then_group)
 
-        # 3. VALIDITY SCOPE (Érvényességi kör)
+        # 3. VALIDITY SCOPE
         scope_group = Adw.PreferencesGroup()
         self.scope_row = Adw.ActionRow(title="Validity Scope")
         self.scope_row.set_activatable(True)
@@ -108,7 +268,7 @@ class FlowEditorPage(Adw.NavigationPage):
         scope_group.add(self.scope_row)
         page.add(scope_group)
 
-        # 4. Mentés gomb alul
+        # 4. Mentés gomb
         save_group = Adw.PreferencesGroup()
         self.save_btn = Gtk.Button(label="Save Automation")
         self.save_btn.add_css_class("suggested-action")
@@ -123,6 +283,67 @@ class FlowEditorPage(Adw.NavigationPage):
         self._refresh_actions()
         self._update_scope_summary()
         self._validate_name()
+
+    def _build_icon_popover(self, menu_btn: Gtk.MenuButton) -> Gtk.Popover:
+        popover = Gtk.Popover()
+        box = Gtk.Box(
+            orientation=Gtk.Orientation.VERTICAL,
+            spacing=8,
+            margin_top=10,
+            margin_bottom=10,
+            margin_start=10,
+            margin_end=10,
+        )
+
+        flowbox = Gtk.FlowBox(
+            selection_mode=Gtk.SelectionMode.NONE,
+            max_children_per_line=6,
+            min_children_per_line=6,
+            column_spacing=4,
+            row_spacing=4,
+        )
+
+        custom_entry = Gtk.Entry(
+            text=self._selected_icon,
+            placeholder_text="Icon name (e.g. utilities-terminal-symbolic)",
+        )
+
+        updating = {"lock": False}
+
+        def _set_icon_from_preset(icon_name: str):
+            clean = icon_name.strip() or "system-run-symbolic"
+            self._selected_icon = clean
+            self.icon_preview.set_from_icon_name(clean)
+            self.icon_row.set_subtitle(clean)
+            updating["lock"] = True
+            custom_entry.set_text(clean)
+            updating["lock"] = False
+            popover.popdown()
+
+        def _on_entry_changed(entry: Gtk.Entry):
+            if updating["lock"]:
+                return
+            clean = entry.get_text().strip() or "system-run-symbolic"
+            self._selected_icon = clean
+            self.icon_preview.set_from_icon_name(clean)
+            self.icon_row.set_subtitle(clean)
+
+        for ic in PRESET_ICONS:
+            btn = Gtk.Button(tooltip_text=ic)
+            btn.add_css_class("flat")
+            img = Gtk.Image.new_from_icon_name(ic)
+            img.set_pixel_size(20)
+            btn.set_child(img)
+            btn.connect("clicked", lambda _b, name=ic: _set_icon_from_preset(name))
+            flowbox.append(btn)
+
+        custom_entry.connect("changed", _on_entry_changed)
+        custom_entry.connect("activate", lambda _e: popover.popdown())
+
+        box.append(flowbox)
+        box.append(custom_entry)
+        popover.set_child(box)
+        return popover
 
     def _update_scope_summary(self):
         s = self.flow.scope
@@ -179,27 +400,18 @@ class FlowEditorPage(Adw.NavigationPage):
             )
 
             if idx > 0:
-                up_btn = Gtk.Button(
-                    icon_name="go-up-symbolic",
-                    tooltip_text="Move up",
-                )
+                up_btn = Gtk.Button(icon_name="go-up-symbolic", tooltip_text="Move up")
                 up_btn.add_css_class("flat")
                 up_btn.connect("clicked", self._move_action, idx, -1)
                 btn_box.append(up_btn)
 
             if idx < total - 1:
-                down_btn = Gtk.Button(
-                    icon_name="go-down-symbolic",
-                    tooltip_text="Move down",
-                )
+                down_btn = Gtk.Button(icon_name="go-down-symbolic", tooltip_text="Move down")
                 down_btn.add_css_class("flat")
                 down_btn.connect("clicked", self._move_action, idx, 1)
                 btn_box.append(down_btn)
 
-            del_btn = Gtk.Button(
-                icon_name="user-trash-symbolic",
-                tooltip_text="Remove action",
-            )
+            del_btn = Gtk.Button(icon_name="user-trash-symbolic", tooltip_text="Remove action")
             del_btn.add_css_class("flat")
             del_btn.connect("clicked", self._remove_action, idx)
             btn_box.append(del_btn)
@@ -250,8 +462,12 @@ class FlowEditorPage(Adw.NavigationPage):
         name = self.name_entry.get_text().strip()
         self.flow.name = name
         self.flow.slug = Flow.make_slug(name)
+        self.flow.category = self.category_entry.get_text().strip()
+        self.flow.color = rgba_to_hex(self.color_btn.get_rgba())
+        self.flow.icon = self._selected_icon.strip() or "system-run-symbolic"
         self.flow.show_in_menu = self.menu_switch.get_active()
         self.flow.show_in_files_menu = self.files_menu_switch.get_active()
+        self.flow.show_in_widget = self.widget_switch.get_active()
         self.flow.trigger_mode = "all" if self.trig_mode_row.get_selected() == 1 else "any"
         self.on_save_callback(self.flow, self.is_new)
 
@@ -307,82 +523,392 @@ class FlowEditorPage(Adw.NavigationPage):
         self.set_title(name)
         self._validate_name()
 
+
 class MainWindow(Adw.ApplicationWindow):
-    """A G-Flow főablaka."""
+    """A G-Flow főablaka oldalsávval és kártyás/listás nézetváltóval."""
+
+    AUTO_FILTERS = [
+        ("all", "All Flows", "view-grid-symbolic"),
+        ("manual", "Manual / CLI", "media-playback-start-symbolic"),
+        ("automations", "Automations", "alarm-symbolic"),
+        ("shortcuts", "Keyboard Shortcuts", "input-keyboard-symbolic"),
+        ("menu", "Top Bar Menu", "open-menu-symbolic"),
+        ("files", "Files Quick Actions", "folder-symbolic"),
+        ("widget", "Desktop Widget", "preferences-desktop-wallpaper-symbolic"),
+    ]
 
     def __init__(self, app):
         super().__init__(application=app, title="G-Flow")
-        self.set_default_size(640, 620)
-        self.engine = FlowEngine(on_flows_changed=self._reload_list)
+        self.set_default_size(900, 640)
+        self.engine = FlowEngine(on_flows_changed=self._reload_view)
+
+        self._active_filter_type = "auto"   # 'auto' vagy 'category'
+        self._active_filter_value = "all"
+        self._view_mode = "grid"            # 'grid' vagy 'list'
+        self._suppress_sidebar_signal = False
+
+        # Dinamikus kártya CSS betöltő
+        self.css_provider = Gtk.CssProvider()
+        Gtk.StyleContext.add_provider_for_display(
+            Gdk.Display.get_default(),
+            self.css_provider,
+            Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION,
+        )
 
         self.nav = Adw.NavigationView()
         self.set_content(self.nav)
 
-        # Főoldal felépítése
+        # Főoldal: Adw.NavigationSplitView (bal: kategóriák, jobb: kártyák/lista)
         self.home_page = Adw.NavigationPage(title="G-Flow")
-        toolbar = Adw.ToolbarView()
-        header = Adw.HeaderBar()
+        self.split_view = Adw.NavigationSplitView()
+        self.split_view.set_min_sidebar_width(210)
+        self.split_view.set_max_sidebar_width(270)
 
+        # --- BAL OLDALSÁV (Library + Categories) ---
+        sidebar_page = Adw.NavigationPage(title="Library")
+        sidebar_toolbar = Adw.ToolbarView()
+        sidebar_header = Adw.HeaderBar()
+        sidebar_toolbar.add_top_bar(sidebar_header)
+
+        self.sidebar_list = Gtk.ListBox()
+        self.sidebar_list.add_css_class("navigation-sidebar")
+        self.sidebar_list.connect("row-selected", self._on_sidebar_row_selected)
+
+        sidebar_scroll = Gtk.ScrolledWindow(vexpand=True)
+        sidebar_scroll.set_child(self.sidebar_list)
+        sidebar_toolbar.set_content(sidebar_scroll)
+        sidebar_page.set_child(sidebar_toolbar)
+        self.split_view.set_sidebar(sidebar_page)
+
+        # --- JOBB TARTALOM TERÜLET ---
+        self.content_page = Adw.NavigationPage(title="All Flows")
+        content_toolbar = Adw.ToolbarView()
+        content_header = Adw.HeaderBar()
+
+        # Nézetváltó (Kártyás / Listás)
+        view_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=0)
+        view_box.add_css_class("linked")
+
+        self.grid_toggle = Gtk.ToggleButton(
+            icon_name="view-grid-symbolic",
+            tooltip_text="Card Grid View",
+            active=True,
+        )
+        self.list_toggle = Gtk.ToggleButton(
+            icon_name="view-list-symbolic",
+            tooltip_text="Detailed List View",
+            group=self.grid_toggle,
+        )
+        self.grid_toggle.connect("toggled", self._on_view_mode_toggled)
+        view_box.append(self.grid_toggle)
+        view_box.append(self.list_toggle)
+        content_header.pack_end(view_box)
+
+        # Új flow gomb
         add_btn = Gtk.Button(icon_name="list-add-symbolic", tooltip_text="Create New Flow")
         add_btn.add_css_class("suggested-action")
         add_btn.connect("clicked", self._on_create_flow)
-        header.pack_end(add_btn)
+        content_header.pack_end(add_btn)
 
-        toolbar.add_top_bar(header)
+        content_toolbar.add_top_bar(content_header)
 
+        # Stack a Kártyás (grid) és a Listás (list) nézet között
+        self.view_stack = Gtk.Stack()
+        self.view_stack.set_transition_type(Gtk.StackTransitionType.CROSSFADE)
+
+        # 1. Kártyás rács oldal
+        grid_scroll = Gtk.ScrolledWindow(vexpand=True, hexpand=True)
+        self.flow_box = Gtk.FlowBox(
+            valign=Gtk.Align.START,
+            selection_mode=Gtk.SelectionMode.NONE,
+            homogeneous=True,
+            min_children_per_line=2,
+            max_children_per_line=5,
+            column_spacing=14,
+            row_spacing=14,
+            margin_top=18,
+            margin_bottom=18,
+            margin_start=18,
+            margin_end=18,
+        )
+        grid_scroll.set_child(self.flow_box)
+        self.view_stack.add_named(grid_scroll, "grid")
+
+        # 2. Listás oldal
         pref_page = Adw.PreferencesPage()
         self.list_group = Adw.PreferencesGroup(
             title="Automations",
             description="Click a flow to edit, press Play to run manually, or invoke via CLI: flow &lt;name&gt;",
         )
         pref_page.add(self.list_group)
-        toolbar.set_content(pref_page)
-        self.home_page.set_child(toolbar)
+        self.view_stack.add_named(pref_page, "list")
 
+        content_toolbar.set_content(self.view_stack)
+        self.content_page.set_child(content_toolbar)
+        self.split_view.set_content(self.content_page)
+
+        self.home_page.set_child(self.split_view)
         self.nav.add(self.home_page)
-        self.flow_rows = []
-        self._reload_list()
 
-    def _reload_list(self):
+        self.flow_rows = []
+        self._reload_view()
+
+    def _matches_filter(self, f: Flow, ftype: str, fval: str) -> bool:
+        if ftype == "category":
+            return (f.category or "").strip().lower() == fval.lower()
+
+        if fval == "all":
+            return True
+        if fval == "manual":
+            # Nincs háttér-esemény triggere, vagy csak manuálisan / gyorsbillentyűvel indul
+            non_manual = [t for t in f.triggers if t.type != "shortcut"]
+            return len(non_manual) == 0
+        if fval == "automations":
+            # Van legalább egy háttérben figyelő vagy időzített triggere
+            return any(t.type != "shortcut" for t in f.triggers)
+        if fval == "shortcuts":
+            return any(t.type == "shortcut" for t in f.triggers)
+        if fval == "menu":
+            return bool(f.show_in_menu)
+        if fval == "files":
+            return bool(f.show_in_files_menu)
+        if fval == "widget":
+            return bool(f.show_in_widget)
+        return True
+
+    def _rebuild_sidebar(self, flows: list[Flow]):
+        self._suppress_sidebar_signal = True
+        while (child := self.sidebar_list.get_first_child()) is not None:
+            self.sidebar_list.remove(child)
+
+        selected_row = None
+
+        # Library fejléc
+        lib_hdr = Gtk.ListBoxRow(selectable=False, activatable=False)
+        lib_lbl = Gtk.Label(
+            label="Library",
+            xalign=0,
+            margin_top=8,
+            margin_bottom=4,
+            margin_start=12,
+        )
+        lib_lbl.add_css_class("caption-heading")
+        lib_lbl.add_css_class("dim-label")
+        lib_hdr.set_child(lib_lbl)
+        self.sidebar_list.append(lib_hdr)
+
+        for key, title, icon_name in self.AUTO_FILTERS:
+            count = sum(1 for f in flows if self._matches_filter(f, "auto", key))
+            row = self._make_sidebar_row(title, icon_name, count, "auto", key)
+            self.sidebar_list.append(row)
+            if self._active_filter_type == "auto" and self._active_filter_value == key:
+                selected_row = row
+
+        # Saját kategóriák (Folders)
+        categories = sorted({f.category.strip() for f in flows if f.category and f.category.strip()})
+        if categories:
+            cat_hdr = Gtk.ListBoxRow(selectable=False, activatable=False)
+            cat_lbl = Gtk.Label(
+                label="Categories",
+                xalign=0,
+                margin_top=14,
+                margin_bottom=4,
+                margin_start=12,
+            )
+            cat_lbl.add_css_class("caption-heading")
+            cat_lbl.add_css_class("dim-label")
+            cat_hdr.set_child(cat_lbl)
+            self.sidebar_list.append(cat_hdr)
+
+            for cat in categories:
+                count = sum(1 for f in flows if self._matches_filter(f, "category", cat))
+                row = self._make_sidebar_row(cat, "folder-symbolic", count, "category", cat)
+                self.sidebar_list.append(row)
+                if self._active_filter_type == "category" and self._active_filter_value == cat:
+                    selected_row = row
+
+        # Ha egy kategória kiürült és megszűnt, ugorjon vissza az All Flows-ra
+        if selected_row is None:
+            self._active_filter_type = "auto"
+            self._active_filter_value = "all"
+            selected_row = self.sidebar_list.get_row_at_index(1)
+
+        if selected_row is not None:
+            self.sidebar_list.select_row(selected_row)
+            self.content_page.set_title(selected_row.filter_title)
+
+        self._suppress_sidebar_signal = False
+
+    def _make_sidebar_row(self, title: str, icon_name: str, count: int, ftype: str, fval: str) -> Gtk.ListBoxRow:
+        row = Gtk.ListBoxRow()
+        row.filter_type = ftype
+        row.filter_value = fval
+        row.filter_title = title
+
+        box = Gtk.Box(
+            orientation=Gtk.Orientation.HORIZONTAL,
+            spacing=10,
+            margin_top=8,
+            margin_bottom=8,
+            margin_start=10,
+            margin_end=10,
+        )
+        box.append(Gtk.Image.new_from_icon_name(icon_name))
+        lbl = Gtk.Label(label=title, xalign=0, hexpand=True)
+        lbl.set_ellipsize(3)  # Pango.EllipsizeMode.END
+        box.append(lbl)
+
+        badge = Gtk.Label(label=str(count))
+        badge.add_css_class("dim-label")
+        badge.add_css_class("caption")
+        box.append(badge)
+
+        row.set_child(box)
+        return row
+
+    def _on_sidebar_row_selected(self, _listbox, row):
+        if self._suppress_sidebar_signal or row is None or not hasattr(row, "filter_type"):
+            return
+        self._active_filter_type = row.filter_type
+        self._active_filter_value = row.filter_value
+        self.content_page.set_title(row.filter_title)
+        self._reload_view(rebuild_sidebar=False)
+
+    def _on_view_mode_toggled(self, btn: Gtk.ToggleButton):
+        self._view_mode = "grid" if btn.get_active() else "list"
+        self.view_stack.set_visible_child_name(self._view_mode)
+
+    def _reload_view(self, rebuild_sidebar: bool = True):
+        all_flows = load_flows()
+        self.css_provider.load_from_data(build_dynamic_card_css(all_flows).encode("utf-8"))
+
+        if rebuild_sidebar:
+            self._rebuild_sidebar(all_flows)
+
+        filtered = [
+            f for f in all_flows
+            if self._matches_filter(f, self._active_filter_type, self._active_filter_value)
+        ]
+
+        # 1. Kártyás nézet frissítése
+        while (child := self.flow_box.get_first_child()) is not None:
+            self.flow_box.remove(child)
+
+        for f in filtered:
+            self.flow_box.append(self._build_flow_card(f))
+
+        # 2. Listás nézet frissítése
         for r in self.flow_rows:
             self.list_group.remove(r)
         self.flow_rows.clear()
 
-        flows = load_flows()
-        if not flows:
+        self.list_group.set_title(self.content_page.get_title())
+
+        if not filtered:
             empty = Adw.ActionRow(
-                title="No automations yet",
-                subtitle="Click the + button in the top right to build your first IF-THEN flow.",
+                title="No flows in this view",
+                subtitle="Create a new flow with the + button or change the filter on the left.",
             )
             self.list_group.add(empty)
             self.flow_rows.append(empty)
             return
 
-        for f in flows:
+        for f in filtered:
             trig_summary = ", ".join(t.label for t in f.triggers) or "Manual / CLI only"
             act_summary = " → ".join(a.label for a in f.actions) or "No actions"
+            cat_prefix = f"[{f.category}]  " if f.category else ""
             row = Adw.ActionRow(
                 title=GLib.markup_escape_text(f.name, -1),
                 subtitle=GLib.markup_escape_text(
-                    f"When: {trig_summary}  |  Then: {act_summary}  (cli: flow {f.slug})", -1
+                    f"{cat_prefix}When: {trig_summary}  |  Then: {act_summary}  (cli: flow {f.slug})", -1
                 ),
             )
+            icon_img = Gtk.Image.new_from_icon_name(f.icon or "system-run-symbolic")
+            icon_img.set_pixel_size(20)
+            row.add_prefix(icon_img)
+
             row.set_activatable(True)
             row.connect("activated", lambda _, target=f: self._open_editor(target, is_new=False))
 
-            # Azonnali futtatás (Play) gomb
             run_btn = Gtk.Button(icon_name="media-playback-start-symbolic", tooltip_text="Run Now", valign=Gtk.Align.CENTER)
             run_btn.add_css_class("flat")
             run_btn.connect("clicked", self._on_play_clicked, f)
             row.add_suffix(run_btn)
 
-            # Aktív / Kikapcsolt kapcsoló
             sw = Gtk.Switch(active=f.enabled, valign=Gtk.Align.CENTER)
             sw.connect("state-set", lambda _, state, target=f: self._on_toggle_enabled(target, state))
             row.add_suffix(sw)
 
             self.list_group.add(row)
             self.flow_rows.append(row)
+
+    def _build_flow_card(self, flow: Flow) -> Gtk.Widget:
+        card = Gtk.Box(
+            orientation=Gtk.Orientation.VERTICAL,
+            spacing=12,
+            width_request=175,
+            height_request=112,
+        )
+        card.add_css_class("gflow-card")
+        card.add_css_class(f"gflow-card-{flow.id}")
+
+        # Felső sor: Ikon balra, Play + Switch jobbra
+        top_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+
+        icon = Gtk.Image.new_from_icon_name(flow.icon or "system-run-symbolic")
+        icon.set_pixel_size(28)
+        icon.set_halign(Gtk.Align.START)
+        icon.set_hexpand(True)
+        top_row.append(icon)
+
+        play_btn = Gtk.Button(
+            icon_name="media-playback-start-symbolic",
+            tooltip_text="Run Now",
+            valign=Gtk.Align.CENTER,
+        )
+        play_btn.add_css_class("flat")
+        play_btn.add_css_class("gflow-card-btn")
+        play_btn.connect("clicked", self._on_play_clicked, flow)
+        top_row.append(play_btn)
+
+        sw = Gtk.Switch(active=flow.enabled, valign=Gtk.Align.CENTER)
+        sw.connect("state-set", lambda _, state, target=flow: self._on_toggle_enabled(target, state))
+        top_row.append(sw)
+
+        card.append(top_row)
+
+        # Alsó rész: Flow címe + opcionális kategória / lépésszám
+        bottom_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2, valign=Gtk.Align.END, vexpand=True)
+
+        title_lbl = Gtk.Label(
+            label=flow.name,
+            xalign=0,
+            wrap=True,
+            lines=2,
+            max_width_chars=18,
+        )
+        title_lbl.set_ellipsize(3)
+        title_lbl.add_css_class("heading")
+        bottom_box.append(title_lbl)
+
+        sub_parts = []
+        if flow.category:
+            sub_parts.append(flow.category)
+        sub_parts.append(f"{len(flow.actions)} step{'s' if len(flow.actions) != 1 else ''}")
+
+        sub_lbl = Gtk.Label(label=" · ".join(sub_parts), xalign=0)
+        sub_lbl.add_css_class("caption")
+        sub_lbl.set_opacity(0.82)
+        bottom_box.append(sub_lbl)
+
+        card.append(bottom_box)
+
+        # Kattintás a kártya üres területére -> Szerkesztő megnyitása
+        click = Gtk.GestureClick()
+        click.connect("released", lambda _g, _n, _x, _y, target=flow: self._open_editor(target, is_new=False))
+        card.add_controller(click)
+
+        return card
 
     def _on_play_clicked(self, _btn, target: Flow):
         def _fallback_local():
@@ -397,7 +923,6 @@ class MainWindow(Adw.ApplicationWindow):
             try:
                 bus.call_finish(res)
             except GLib.Error as e:
-                # Csak akkor fusson lokálisan, ha maga a daemon szolgáltatás nem érhető el
                 if e.code in (Gio.DBusError.SERVICE_UNKNOWN, Gio.DBusError.NAME_HAS_NO_OWNER):
                     _fallback_local()
             except Exception:
@@ -432,7 +957,12 @@ class MainWindow(Adw.ApplicationWindow):
     def _on_create_flow(self, _):
         existing = load_flows()
         unique_name = Flow.make_unique_name("New Flow", existing)
-        new_flow = Flow(name=unique_name, slug=Flow.make_slug(unique_name))
+        default_cat = self._active_filter_value if self._active_filter_type == "category" else ""
+        new_flow = Flow(
+            name=unique_name,
+            slug=Flow.make_slug(unique_name),
+            category=default_cat,
+        )
         self._open_editor(new_flow, is_new=True)
 
     def _open_editor(self, flow: Flow, is_new: bool):
@@ -453,14 +983,14 @@ class MainWindow(Adw.ApplicationWindow):
         save_flows(flows)
         notify_daemon_reload()
         self.nav.pop()
-        self._reload_list()
+        self._reload_view()
 
     def _on_delete_flow(self, flow: Flow):
         flows = [item for item in load_flows() if item.id != flow.id]
         save_flows(flows)
         notify_daemon_reload()
         self.nav.pop()
-        self._reload_list()
+        self._reload_view()
 
 
 class GFlowApp(Adw.Application):

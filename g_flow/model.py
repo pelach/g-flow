@@ -12,21 +12,21 @@ FLOWS_FILE = CONFIG_DIR / "flows.json"
 class Block:
     """Egyetlen építőkocka (Trigger, Action vagy Condition)."""
     id: str = field(default_factory=lambda: str(uuid.uuid4())[:8])
-    category: str = ""      # pl. 'keyboard', 'app', 'file', 'dbus', 'time', 'system', 'flow'
-    type: str = ""          # pl. 'drive_mounted', 'dir_changed', 'open_app', 'notify'
-    label: str = ""         # Megjelenő cím a kártyán
-    subtitle: str = ""      # Másodlagos leírás (pl. '/media/user/...' vagy 'F1')
+    category: str = ""
+    type: str = ""
+    label: str = ""
+    subtitle: str = ""
     params: Dict[str, Any] = field(default_factory=dict)
 
 
 @dataclass
 class ValidityScope:
-    """Érvényességi kör (Smart Life minta alapján)."""
+    """Érvényességi kör."""
     time_enabled: bool = False
     start_time: str = "08:00"
     end_time: str = "17:00"
-    days: List[int] = field(default_factory=lambda: [0, 1, 2, 3, 4, 5, 6])  # 0=Hétfő .. 6=Vasárnap
-    condition_mode: str = "any"  # 'any' (Bármilyen) vagy 'all' (Összes)
+    days: List[int] = field(default_factory=lambda: [0, 1, 2, 3, 4, 5, 6])
+    condition_mode: str = "any"
     conditions: List[Block] = field(default_factory=list)
 
 
@@ -39,7 +39,11 @@ class Flow:
     enabled: bool = True
     show_in_menu: bool = False
     show_in_files_menu: bool = False
-    trigger_mode: str = "any"    # 'any' (Bármelyik) vagy 'all' (Minden)
+    show_in_widget: bool = False
+    color: str = "#3584e4"
+    icon: str = "system-run-symbolic"
+    category: str = ""
+    trigger_mode: str = "any"
     triggers: List[Block] = field(default_factory=list)
     actions: List[Block] = field(default_factory=list)
     scope: ValidityScope = field(default_factory=ValidityScope)
@@ -91,6 +95,10 @@ class Flow:
             enabled=data.get("enabled", True),
             show_in_menu=data.get("show_in_menu", False),
             show_in_files_menu=data.get("show_in_files_menu", False),
+            show_in_widget=data.get("show_in_widget", False),
+            color=data.get("color", "#3584e4"),
+            icon=data.get("icon", "system-run-symbolic"),
+            category=data.get("category", ""),
             trigger_mode=data.get("trigger_mode", "any"),
             triggers=[Block(**t) for t in data.get("triggers", [])],
             actions=[Block(**a) for a in data.get("actions", [])],
