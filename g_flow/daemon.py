@@ -11,6 +11,8 @@ from .model import Flow, load_flows, save_flows
 from .engine import FlowEngine
 from .plugins import discover_plugins, get_plugin
 
+from collections import deque
+
 BUS_NAME = "io.github.pelach.GFlow.Daemon"
 OBJECT_PATH = "/io/github/pelach/GFlow/Daemon"
 
@@ -62,6 +64,16 @@ class FlowDaemon:
         self._setup_udisks_watcher()
 
         self._recent_created_files: dict[str, float] = {}
+
+        # Végtelen ciklus / hurok elleni védelem
+        self._flow_cooldowns: dict[str, float] = {}
+        self._recent_executions: deque[float] = deque(maxlen=20)
+        self._circuit_broken_until: float = 0.0
+        self.FLOW_COOLDOWN_SEC = 1.5
+        self.BURST_WINDOW_SEC = 5.0
+        self.BURST_MAX_RUNS = 10
+        self.CIRCUIT_PAUSE_SEC = 10.0
+
 
     def start(self):
         """Elindítja a D-Bus szolgáltatást és betölti a figyelőket."""
@@ -356,6 +368,68 @@ class FlowDaemon:
                         continue
                     self._fire_specific_trigger(flow.id, trig.id, context)
 
+    def _can_auto_execute(self, flow: Flow) -> bool:
+        """Végtelen ciklus és túl gyakori újraindulás elleni védelem automatikus triggerekhez."""
+        now = time.monotonic()
+
+        # 1. Globális megszakító (Circuit Breaker) ellenőrzése
+        if now < self._circuit_broken_until:
+            return False
+
+        # 2. Szabályszintű cooldown (ugyanaz a flow ne ping-pongozzon)
+        last_run = self._flow_cooldowns.get(flow.id, 0.0)
+        if (now - last_run) < self.FLOW_COOLDOWN_SEC:
+            print(f"[G-Flow Daemon] Cooldown aktív, kihagyva: '{flow.name}'")
+            return False
+
+        # 3. Globális burst figyelés (többszereplős körök ellen: A -> B -> C -> A)
+        while self._recent_executions and (now - self._recent_executions[0]) > self.BURST_WINDOW_SEC:
+            self._recent_executions.popleft()
+
+        if len(self._recent_executions) >= self.BURST_MAX_RUNS:
+            self._circuit_broken_until = now + self.CIRCUIT_PAUSE_SEC
+            self._recent_executions.clear()
+            print(f"[G-Flow Daemon] VÉGTELEN CIKLUS ÉSZLELVE! Triggerek szüneteltetve {self.CIRCUIT_PAUSE_SEC} mp-re.")
+            self._send_loop_warning()
+            return False
+
+        # Regisztráljuk a futást
+        self._flow_cooldowns[flow.id] = now
+        self._recent_executions.append(now)
+        return True
+
+    def _send_loop_warning(self):
+        """Asztali értesítést küld D-Buson, ha a megszakító leoldott."""
+        if not self._session_bus:
+            return
+        try:
+            self._session_bus.call(
+                "org.freedesktop.Notifications",
+                "/org/freedesktop/Notifications",
+                "org.freedesktop.Notifications",
+                "Notify",
+                GLib.Variant(
+                    "(susssasa{sv}i)",
+                    (
+                        "G-Flow",
+                        0,
+                        "dialog-warning-symbolic",
+                        "Végtelen ciklus észlelve",
+                        f"Túl sok automatizmus futott le egyszerre. A triggerek {int(self.CIRCUIT_PAUSE_SEC)} másodpercre szünetelnek.",
+                        [],
+                        {"urgency": GLib.Variant("y", 2)},
+                        5000,
+                    ),
+                ),
+                None,
+                Gio.DBusCallFlags.NONE,
+                -1,
+                None,
+                None,
+            )
+        except Exception as e:
+            print(f"[G-Flow Daemon] Notification error: {e}")
+
     def _fire_specific_trigger(self, flow_id: str, trigger_id: str, context: str = ""):
         """Kiértékeli a HA ág logikáját ('any' = Bármelyik vs 'all' = Minden feltétel)."""
         flow = next((f for f in self.flows if f.id == flow_id), None)
@@ -363,7 +437,8 @@ class FlowDaemon:
             return
 
         if flow.trigger_mode == "any":
-            self.engine.execute_flow(flow, context=context)
+            if self._can_auto_execute(flow):
+                self.engine.execute_flow(flow, context=context)
         else:
             now = time.time()
             self.trigger_timestamps[(flow.id, trigger_id)] = now
@@ -374,7 +449,8 @@ class FlowDaemon:
             if all_met:
                 for t in flow.triggers:
                     self.trigger_timestamps.pop((flow.id, t.id), None)
-                self.engine.execute_flow(flow, context=context)
+                if self._can_auto_execute(flow):
+                    self.engine.execute_flow(flow, context=context)
 
     def run_by_name(self, name_or_slug: str, context: str = "") -> bool:
         """Név vagy slug alapján elindít egy automatizmust (CLI vagy gyorsbillentyű hívja)."""
