@@ -651,6 +651,29 @@ class MainWindow(Adw.ApplicationWindow):
         self.nav.add(self.home_page)
 
         self.flow_rows = []
+
+        def _safe_reload():
+            if self.nav.get_visible_page() == self.home_page:
+                self._reload_view()
+            return False
+
+        self._flows_updated_sub = None
+        try:
+            self._session_bus = Gio.bus_get_sync(Gio.BusType.SESSION, None)
+            self._flows_updated_sub = self._session_bus.signal_subscribe(
+                None,
+                BUS_NAME,
+                "FlowsUpdated",
+                OBJECT_PATH,
+                None,
+                Gio.DBusSignalFlags.NONE,
+                lambda *_: GLib.idle_add(_safe_reload),
+            )
+        except Exception:
+            self._session_bus = None
+
+        self.connect("notify::is-active", lambda *_: _safe_reload() if self.is_active() else None)
+
         self._reload_view()
 
     def _matches_filter(self, f: Flow, ftype: str, fval: str) -> bool:
