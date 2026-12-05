@@ -3,6 +3,8 @@ import subprocess
 import threading
 import time
 from gi.repository import Gio, GLib
+from typing import Any
+
 
 try:
     import cv2
@@ -189,7 +191,7 @@ def start_watch(trigger, fire_callback):
                     pass
         proc_holder["proc"] = None
 
-    def _detect_face(gray: "np.ndarray", neighbors: int) -> bool:
+    def _detect_face(gray: Any, neighbors: int) -> bool:
         if frontal_cascade is None and profile_cascade is None:
             return False
         # Kontraszt-kiegyenlítés (sokat javít ablak előtti ellenfényben!)
