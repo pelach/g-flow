@@ -11,6 +11,7 @@ CATEGORY_META = {
     "keyboard": ("Keyboard Shortcut", "input-keyboard-symbolic"),
     "schedule": ("Schedule & Time", "alarm-symbolic"),
     "dbus": ("Hardware & D-Bus", "drive-removable-media-symbolic"),
+    "hardware": ("Hardware & Sensors", "camera-web-symbolic"),
     "file": ("Files & Folders", "folder-open-symbolic"),
     "flow": ("Other Flows", "media-playlist-repeat-symbolic"),
     "app": ("Applications", "application-x-executable-symbolic"),
@@ -21,6 +22,7 @@ CATEGORY_META = {
     "audio": ("Audio & Media", "audio-speakers-symbolic"),
     "text": ("Text & Data", "insert-text-symbolic"),
     "clipboard": ("Clipboard", "edit-paste-symbolic"),
+    "user_idle": ("User Idle", "preferences-desktop-screensaver-symbolic"),
     "idle": ("User Idle", "preferences-desktop-screensaver-symbolic"),
     "power": ("Power", "battery-symbolic"),
     "web": ("Web & HTTP", "web-browser-symbolic"),
@@ -134,7 +136,7 @@ class ShortcutCaptureDialog(Adw.Window):
 
 
 class BlockPickerDialog(Adw.Window):
-    """Kétpaneles választóablak: bal oldalon kategóriák, jobb oldalon a plugin űrlapok."""
+    """Kétpaneles, 2 lépcsős választóablak: kategória -> tiszta blokklista -> konfiguráció."""
 
     def __init__(
         self,
@@ -150,7 +152,8 @@ class BlockPickerDialog(Adw.Window):
         self.edit_block = edit_block
         self.prior_actions = prior_actions or []
         self.triggers = triggers or []
-        self._category_pages: dict[str, Gtk.Widget] = {}
+        self._category_groups: dict[str, Adw.PreferencesGroup] = {}
+        self._plugin_builders: dict[str, tuple[str, object]] = {}
 
         titles = (
             {"trigger": "Edit Trigger", "action": "Edit Action", "condition": "Edit Condition"}
@@ -158,16 +161,22 @@ class BlockPickerDialog(Adw.Window):
             else {"trigger": "Add Trigger (When)", "action": "Add Action (Then)", "condition": "Add Condition (Valid When)"}
         )
         self.set_title(titles.get(mode, "Configure Block"))
-        self.set_default_size(850, 650)
+        self.set_default_size(840, 620)
         self.set_modal(True)
-
-        toolbar_view = Adw.ToolbarView()
-        toolbar_view.add_top_bar(Adw.HeaderBar())
 
         split = Gtk.Paned(orientation=Gtk.Orientation.HORIZONTAL)
         split.set_position(220)
         split.set_shrink_start_child(False)
         split.set_shrink_end_child(False)
+
+        # --- BAL OLDALSÁV (Kategóriák) ---
+        left_toolbar = Adw.ToolbarView()
+        left_header = Adw.HeaderBar(
+            show_start_title_buttons=False,
+            show_end_title_buttons=False,
+        )
+        left_header.set_title_widget(Gtk.Label(label="Categories", css_classes=["heading"]))
+        left_toolbar.add_top_bar(left_header)
 
         self.cat_list = Gtk.ListBox()
         self.cat_list.add_css_class("navigation-sidebar")
@@ -175,25 +184,34 @@ class BlockPickerDialog(Adw.Window):
 
         left_scroll = Gtk.ScrolledWindow(vexpand=True)
         left_scroll.set_child(self.cat_list)
-        split.set_start_child(left_scroll)
+        left_toolbar.set_content(left_scroll)
+        split.set_start_child(left_toolbar)
+
+        # --- JOBB TERÜLET (Adw.NavigationView: 1. Lista -> 2. Beállítások) ---
+        self.right_nav = Adw.NavigationView()
+
+        self.list_page = Adw.NavigationPage(title=self.get_title())
+        list_toolbar = Adw.ToolbarView()
+        list_toolbar.add_top_bar(Adw.HeaderBar())
 
         self.stack = Gtk.Stack()
         self.stack.set_transition_type(Gtk.StackTransitionType.CROSSFADE)
 
         right_scroll = Gtk.ScrolledWindow(vexpand=True, hexpand=True)
         right_scroll.set_child(self.stack)
-        split.set_end_child(right_scroll)
+        list_toolbar.set_content(right_scroll)
+        self.list_page.set_child(list_toolbar)
 
-        toolbar_view.set_content(split)
-        self.set_content(toolbar_view)
+        self.right_nav.add(self.list_page)
+        split.set_end_child(self.right_nav)
 
+        self.set_content(split)
         self._populate_categories()
 
     def _extract_block_values(self, block: Block) -> list[str]:
         """Kiolvas minden lehetséges konkrét kimeneti értéket egy triggerből vagy előző lépésből."""
         values: list[str] = []
 
-        # 1. Ha a plugin definiál OUTPUT_VALUES listát vagy get_output_values(params) metódust
         plugin_mode = "trigger" if block in self.triggers else "action"
         for plugin in get_plugins_by_mode(plugin_mode):
             if getattr(plugin, "TYPE", None) == block.type:
@@ -203,7 +221,6 @@ class BlockPickerDialog(Adw.Window):
                     values.extend(getattr(plugin, "OUTPUT_VALUES") or [])
                 break
 
-        # 2. Általános kiolvasás a blokk paramétereiből (pl. Ask for Input / Menu opciói)
         if not values and isinstance(block.params, dict):
             for key in ("options", "choices", "items", "buttons", "menu_items"):
                 raw = block.params.get(key)
@@ -213,7 +230,6 @@ class BlockPickerDialog(Adw.Window):
                     sep = "\n" if "\n" in raw else ","
                     values.extend(x.strip() for x in raw.split(sep) if x.strip())
 
-        # Duplikációk szűrése sorrendtartással
         seen: set[str] = set()
         unique: list[str] = []
         for v in values:
@@ -233,7 +249,6 @@ class BlockPickerDialog(Adw.Window):
             ("{context}", "Previous Step Output", False),
         ]
 
-        # Triggerekből származó konkrét értékek (pl. present / away)
         for trig in self.triggers:
             short_lbl = trig.label.split(" (")[0]
             for val in self._extract_block_values(trig):
@@ -244,7 +259,6 @@ class BlockPickerDialog(Adw.Window):
             short_act = act.label.split(" (")[0]
             tokens.append((f"{{step:{idx}}}", f"Step {idx}: {short_act}", False))
 
-            # Előző lépések konkrét válaszopciói (pl. Ask for Input / Menu)
             for val in self._extract_block_values(act):
                 tokens.append((val, f"Step {idx} ({short_act}) → '{val}'", True))
 
@@ -317,33 +331,56 @@ class BlockPickerDialog(Adw.Window):
 
         entry_row.add_suffix(menu_btn)
 
-    def _add_category(self, key: str, title: str, icon_name: str, widget: Gtk.Widget):
+    def _add_category_page(self, key: str, title: str, icon_name: str, widget: Gtk.Widget):
         row = Gtk.ListBoxRow()
-        box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10, margin_top=10, margin_bottom=10, margin_start=12, margin_end=12)
+        box = Gtk.Box(
+            orientation=Gtk.Orientation.HORIZONTAL,
+            spacing=10,
+            margin_top=10,
+            margin_bottom=10,
+            margin_start=12,
+            margin_end=12,
+        )
         box.append(Gtk.Image.new_from_icon_name(icon_name))
         box.append(Gtk.Label(label=title, xalign=0))
         row.set_child(box)
         row.cat_key = key
+        row.cat_title = title
 
         self.cat_list.append(row)
         self.stack.add_named(widget, key)
-        self._category_pages[key] = widget
+
+    def _ensure_category_group(self, cat_key: str, default_title: str, default_icon: str) -> Adw.PreferencesGroup:
+        if cat_key in self._category_groups:
+            return self._category_groups[cat_key]
+
+        page = Adw.PreferencesPage()
+        group = Adw.PreferencesGroup(title=GLib.markup_escape_text(default_title, -1))
+        page.add(group)
+        self._category_groups[cat_key] = group
+        self._add_category_page(cat_key, default_title, default_icon, page)
+        return group
 
     def _on_category_selected(self, _listbox, row):
-        if row:
-            self.stack.set_visible_child_name(row.cat_key)
+        if not row:
+            return
+        # Ha éppen egy részletes beállítási aloldalon vagyunk, lépjünk vissza a listára
+        if self.right_nav.get_visible_page() != self.list_page:
+            self.right_nav.pop_to_page(self.list_page)
+        self.list_page.set_title(row.cat_title)
+        self.stack.set_visible_child_name(row.cat_key)
 
     def _populate_categories(self):
         if self.mode == "trigger":
-            self._add_category("flow", *CATEGORY_META["flow"], self._build_flow_trigger())
+            self._add_category_page("flow", *CATEGORY_META["flow"], self._build_flow_trigger())
         elif self.mode == "action":
-            self._add_category("app", *CATEGORY_META["app"], self._build_app_action())
-            self._add_category("flow", *CATEGORY_META["flow"], self._build_flow_action())
+            self._add_category_page("app", *CATEGORY_META["app"], self._build_app_action())
+            self._add_category_page("flow", *CATEGORY_META["flow"], self._build_flow_action())
         elif self.mode == "condition":
-            self._add_category("flow", *CATEGORY_META["flow"], self._build_flow_condition())
+            self._add_category_page("flow", *CATEGORY_META["flow"], self._build_flow_condition())
 
         for plugin in get_plugins_by_mode(self.mode):
-            self._mount_plugin(plugin)
+            self._register_plugin_item(plugin)
 
         target_row = None
         if self.edit_block:
@@ -359,11 +396,26 @@ class BlockPickerDialog(Adw.Window):
         if target_row:
             self.cat_list.select_row(target_row)
 
-    def _mount_plugin(self, plugin):
+        # Ha meglévő blokkot szerkesztünk, egyből nyissuk meg a konfigurációs oldalát
+        if self.edit_block and self.edit_block.type in self._plugin_builders:
+            title, builder = self._plugin_builders[self.edit_block.type]
+            self._push_config_page(title, builder())
+
+    def _push_config_page(self, title: str, content_widget: Gtk.Widget):
+        nav_page = Adw.NavigationPage(title=title)
+        toolbar = Adw.ToolbarView()
+        toolbar.add_top_bar(Adw.HeaderBar())
+        scroll = Gtk.ScrolledWindow(vexpand=True, hexpand=True)
+        scroll.set_child(content_widget)
+        toolbar.set_content(scroll)
+        nav_page.set_child(toolbar)
+        self.right_nav.push(nav_page)
+
+    def _register_plugin_item(self, plugin):
+        """1. lépés: Tiszta lista-elem felvétele a kategóriába; kattintásra megnyílik a 2. lépés (űrlap)."""
         block_type = getattr(plugin, "TYPE")
         label = getattr(plugin, "LABEL", block_type)
         desc = getattr(plugin, "DESCRIPTION", "")
-        schema = getattr(plugin, "SCHEMA", [])
 
         cat_key = getattr(plugin, "CATEGORY", block_type)
         default_title, default_icon = CATEGORY_META.get(
@@ -371,7 +423,34 @@ class BlockPickerDialog(Adw.Window):
             (getattr(plugin, "CATEGORY_TITLE", label), getattr(plugin, "CATEGORY_ICON", "preferences-system-symbolic")),
         )
 
+        group = self._ensure_category_group(cat_key, default_title, default_icon)
+
+        # Rövid, letisztult egysoros leírás a listába
+        short_desc = desc.split(". ")[0].rstrip(".")
+        row = Adw.ActionRow(
+            title=GLib.markup_escape_text(label, -1),
+            subtitle=GLib.markup_escape_text(short_desc, -1),
+        )
+        row.set_activatable(True)
+        row.add_suffix(Gtk.Image.new_from_icon_name("go-next-symbolic"))
+
+        def _build_form(p=plugin):
+            return self._build_plugin_form(p)
+
+        self._plugin_builders[block_type] = (label, _build_form)
+        row.connect("activated", lambda _r, t=label, b=_build_form: self._push_config_page(t, b()))
+        group.add(row)
+
+    def _build_plugin_form(self, plugin) -> Gtk.Widget:
+        """2. lépés: Egyetlen kiválasztott plugin beállító űrlapja."""
+        block_type = getattr(plugin, "TYPE")
+        label = getattr(plugin, "LABEL", block_type)
+        desc = getattr(plugin, "DESCRIPTION", "")
+        schema = getattr(plugin, "SCHEMA", [])
+        cat_key = getattr(plugin, "CATEGORY", block_type)
+
         ep = self._edit_params(block_type)
+        page = Adw.PreferencesPage()
         group = Adw.PreferencesGroup(
             title=GLib.markup_escape_text(label, -1),
             description=GLib.markup_escape_text(desc, -1),
@@ -555,8 +634,12 @@ class BlockPickerDialog(Adw.Window):
                 readers["path"] = lambda r=frow: r._selected_path
                 readers["events"] = lambda c=chks: [k for k, sw in c.items() if sw.get_active()] or ["added"]
 
-        add_btn = Gtk.Button(label="Save Changes" if ep else f"Add {label}", margin_top=12)
+        page.add(group)
+
+        btn_group = Adw.PreferencesGroup()
+        add_btn = Gtk.Button(label="Save Changes" if ep else f"Add {label}")
         add_btn.add_css_class("suggested-action")
+        add_btn.add_css_class("pill")
 
         def on_submit(_):
             params = {k: fn() for k, fn in readers.items()}
@@ -564,15 +647,10 @@ class BlockPickerDialog(Adw.Window):
             self._finish(Block(category=cat_key, type=block_type, label=label, subtitle=subtitle, params=params))
 
         add_btn.connect("clicked", on_submit)
-        group.add(add_btn)
+        btn_group.add(add_btn)
+        page.add(btn_group)
 
-        target_widget = self._category_pages.get(cat_key)
-        if isinstance(target_widget, Adw.PreferencesPage):
-            target_widget.add(group)
-        else:
-            page = Adw.PreferencesPage()
-            page.add(group)
-            self._add_category(cat_key, default_title, default_icon, page)
+        return page
 
     def _apply_picked_path(self, dialog, result, entry: Adw.EntryRow, is_folder: bool):
         try:
@@ -672,7 +750,7 @@ class BlockPickerDialog(Adw.Window):
             mode_row.set_selected(mode_keys.index(ep["state"]))
         group.add(mode_row)
 
-        cond_entry = Adw.EntryRow(title="Only If {context} Equals (optional, e.g. Munka)")
+        cond_entry = Adw.EntryRow(title="Only If Previous Output Equals (optional, e.g. Munka)")
         if ep:
             cond_entry.set_text(ep.get("match_context", ""))
         self._attach_var_inserter(cond_entry)
