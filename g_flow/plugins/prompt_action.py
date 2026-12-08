@@ -150,3 +150,9 @@ def run(params: dict, context: str = "") -> dict | bool:
     except Exception as e:
         print(f"[G-Flow] Prompt dialog error: {e}")
         return {"abort": True}
+
+def get_output_values(params: dict) -> list[str]:
+    if params.get("mode") == "menu":
+        raw = params.get("default_or_options", "")
+        return [o.strip() for o in raw.split(";") if o.strip()]
+    return []

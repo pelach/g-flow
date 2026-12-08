@@ -17,7 +17,7 @@ SCHEMA = [
         "default": 3,
     },
 ]
-
+OUTPUT_VALUES = ["startup"]
 
 def format_subtitle(params: dict) -> str:
     sec = int(params.get("delay", 3))

@@ -143,3 +143,7 @@ def start_watch(trigger, fire_callback):
             pass
 
     return stop_watch
+
+def get_output_values(params: dict) -> list[str]:
+    ssid = (params.get("ssid") or "").strip()
+    return [ssid] if ssid else []

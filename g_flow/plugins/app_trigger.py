@@ -86,3 +86,7 @@ def start_watch(trigger, fire_callback):
             pass
 
     return stop_watch
+
+def get_output_values(params: dict) -> list[str]:
+    proc = (params.get("process") or "").strip()
+    return [proc] if proc else []

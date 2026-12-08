@@ -56,3 +56,9 @@ def start_watch(trigger, fire_callback):
             pass
 
     return stop_watch
+
+def get_output_values(params: dict) -> list[str]:
+    state = params.get("state", "on")
+    if state == "any":
+        return ["airplane-on", "airplane-off"]
+    return ["airplane-on" if state == "on" else "airplane-off"]

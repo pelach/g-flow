@@ -54,3 +54,9 @@ def start_watch(trigger, fire_callback):
             pass
 
     return stop_watch
+
+def get_output_values(params: dict) -> list[str]:
+    target = params.get("target", "any")
+    if target == "any":
+        return ["prefer-dark", "default"]
+    return [target]

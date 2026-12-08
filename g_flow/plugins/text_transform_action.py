@@ -208,3 +208,10 @@ def run(params: dict, context: str = "") -> dict | bool:
         return {"abort": True}
 
     return False
+
+def get_output_values(params: dict) -> list[str]:
+    if params.get("operation") == "set":
+        val = (params.get("arg1") or "").strip()
+        if val and "{" not in val:
+            return [val]
+    return []

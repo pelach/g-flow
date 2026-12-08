@@ -142,12 +142,14 @@ class BlockPickerDialog(Adw.Window):
         on_selected,
         edit_block: Block | None = None,
         prior_actions: list[Block] | None = None,
+        triggers: list[Block] | None = None,
     ):
         super().__init__()
         self.mode = mode
         self.on_selected = on_selected
         self.edit_block = edit_block
         self.prior_actions = prior_actions or []
+        self.triggers = triggers or []
         self._category_pages: dict[str, Gtk.Widget] = {}
 
         titles = (
@@ -187,36 +189,85 @@ class BlockPickerDialog(Adw.Window):
 
         self._populate_categories()
 
-    def _get_available_tokens(self) -> list[tuple[str, str]]:
-        """Összegyűjti a beszúrható kontextus- és lépésváltozókat (macOS Magic Variables stílusban)."""
-        tokens: list[tuple[str, str]] = [
-            ("{trigger}", "Trigger Input (initial value)"),
-            ("{context}", "Previous Step Output"),
+    def _extract_block_values(self, block: Block) -> list[str]:
+        """Kiolvas minden lehetséges konkrét kimeneti értéket egy triggerből vagy előző lépésből."""
+        values: list[str] = []
+
+        # 1. Ha a plugin definiál OUTPUT_VALUES listát vagy get_output_values(params) metódust
+        plugin_mode = "trigger" if block in self.triggers else "action"
+        for plugin in get_plugins_by_mode(plugin_mode):
+            if getattr(plugin, "TYPE", None) == block.type:
+                if hasattr(plugin, "get_output_values"):
+                    values.extend(plugin.get_output_values(block.params) or [])
+                elif hasattr(plugin, "OUTPUT_VALUES"):
+                    values.extend(getattr(plugin, "OUTPUT_VALUES") or [])
+                break
+
+        # 2. Általános kiolvasás a blokk paramétereiből (pl. Ask for Input / Menu opciói)
+        if not values and isinstance(block.params, dict):
+            for key in ("options", "choices", "items", "buttons", "menu_items"):
+                raw = block.params.get(key)
+                if isinstance(raw, list):
+                    values.extend(str(x).strip() for x in raw if str(x).strip())
+                elif isinstance(raw, str) and raw.strip():
+                    sep = "\n" if "\n" in raw else ","
+                    values.extend(x.strip() for x in raw.split(sep) if x.strip())
+
+        # Duplikációk szűrése sorrendtartással
+        seen: set[str] = set()
+        unique: list[str] = []
+        for v in values:
+            if v and v not in seen:
+                seen.add(v)
+                unique.append(v)
+        return unique
+
+    def _get_available_tokens(self) -> list[tuple[str, str, bool]]:
+        """
+        Visszaadja a beszúrható elemeket: (beszúrandó_szöveg, leírás, replace_mode).
+        replace_mode=False -> változó beszúrása a kurzorhoz (pl. {context})
+        replace_mode=True  -> konkrét érték beírása a mezőbe (pl. away, Munka)
+        """
+        tokens: list[tuple[str, str, bool]] = [
+            ("{trigger}", "Trigger Input (initial value)", False),
+            ("{context}", "Previous Step Output", False),
         ]
+
+        # Triggerekből származó konkrét értékek (pl. present / away)
+        for trig in self.triggers:
+            short_lbl = trig.label.split(" (")[0]
+            for val in self._extract_block_values(trig):
+                tokens.append((val, f"Trigger ({short_lbl}) → '{val}'", True))
 
         seen_vars: set[str] = set()
         for idx, act in enumerate(self.prior_actions, start=1):
-            tokens.append((f"{{step:{idx}}}", f"Step {idx}: {act.label}"))
+            short_act = act.label.split(" (")[0]
+            tokens.append((f"{{step:{idx}}}", f"Step {idx}: {short_act}", False))
+
+            # Előző lépések konkrét válaszopciói (pl. Ask for Input / Menu)
+            for val in self._extract_block_values(act):
+                tokens.append((val, f"Step {idx} ({short_act}) → '{val}'", True))
+
             if act.type == "text_transform" and act.params.get("operation") == "set_var":
                 vname = act.params.get("arg1", "").strip()
                 if vname and vname not in seen_vars:
                     seen_vars.add(vname)
-                    tokens.append((f"{{var:{vname}}}", f"Variable: {vname}"))
+                    tokens.append((f"{{var:{vname}}}", f"Variable: {vname}", False))
 
         tokens.extend([
-            ("{var:date}", "Current Date (YYYY-MM-DD)"),
-            ("{var:time}", "Current Time (HH:MM)"),
+            ("{var:date}", "Current Date (YYYY-MM-DD)", False),
+            ("{var:time}", "Current Time (HH:MM)", False),
         ])
         return tokens
 
     def _attach_var_inserter(self, entry_row: Adw.EntryRow):
-        """Hozzáad egy kompakt '{}' változó-beszúró gombot az Adw.EntryRow végére."""
+        """Hozzáad egy kompakt '{}' változó- és érték-beszúró gombot az Adw.EntryRow végére."""
         if self.mode != "action":
             return
 
         menu_btn = Gtk.MenuButton(
             label="{}",
-            tooltip_text="Insert Trigger, Step Output, or Variable",
+            tooltip_text="Insert Trigger, Step Output, Value, or Variable",
             valign=Gtk.Align.CENTER,
         )
         menu_btn.add_css_class("flat")
@@ -226,27 +277,36 @@ class BlockPickerDialog(Adw.Window):
         listbox.add_css_class("boxed-list")
         listbox.set_selection_mode(Gtk.SelectionMode.NONE)
 
-        for token, desc in self._get_available_tokens():
-            row = Adw.ActionRow(title=GLib.markup_escape_text(desc, -1), subtitle=token)
+        for token, desc, replace_mode in self._get_available_tokens():
+            sub_label = f"Value: {token}" if replace_mode else token
+            row = Adw.ActionRow(
+                title=GLib.markup_escape_text(desc, -1),
+                subtitle=GLib.markup_escape_text(sub_label, -1),
+            )
             row.set_activatable(True)
 
-            def _on_pick(_row, tok=token, pop=popover, ent=entry_row):
+            def _on_pick(_row, tok=token, repl=replace_mode, pop=popover, ent=entry_row):
                 pop.popdown()
-                cur_text = ent.get_text()
-                pos = ent.get_position()
-                if pos == 0 and cur_text:
-                    pos = len(cur_text)
-                new_text = cur_text[:pos] + tok + cur_text[pos:]
-                ent.set_text(new_text)
-                ent.grab_focus()
-                ent.set_position(pos + len(tok))
+                if repl:
+                    ent.set_text(tok)
+                    ent.grab_focus()
+                    ent.set_position(len(tok))
+                else:
+                    cur_text = ent.get_text()
+                    pos = ent.get_position()
+                    if pos == 0 and cur_text:
+                        pos = len(cur_text)
+                    new_text = cur_text[:pos] + tok + cur_text[pos:]
+                    ent.set_text(new_text)
+                    ent.grab_focus()
+                    ent.set_position(pos + len(tok))
 
             row.connect("activated", _on_pick)
             listbox.append(row)
 
         scroll = Gtk.ScrolledWindow(
-            min_content_width=300,
-            max_content_height=320,
+            min_content_width=320,
+            max_content_height=340,
             propagate_natural_width=True,
             propagate_natural_height=True,
         )

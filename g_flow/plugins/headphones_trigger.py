@@ -117,3 +117,9 @@ def start_watch(trigger, fire_callback):
                 pass
 
     return stop_watch
+
+def get_output_values(params: dict) -> list[str]:
+    st = params.get("state", "plugged")
+    if st == "any":
+        return ["plugged", "unplugged"]
+    return [st]

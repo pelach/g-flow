@@ -22,6 +22,7 @@ CATEGORY_ICON = "camera-web-symbolic"
 TYPE = "camera_presence"
 LABEL = "Camera Presence (Face & Motion)"
 DESCRIPTION = "Detects user presence via OpenCV face detection, motion, and input activity. Passes 'present' or 'away' as {context}."
+OUTPUT_VALUES = ["present", "away"]
 
 SCHEMA = [
     {

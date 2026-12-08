@@ -82,3 +82,9 @@ def start_watch(trigger, fire_callback):
             pass
 
     return stop_watch
+
+def get_output_values(params: dict) -> list[str]:
+    target = params.get("profile", "any")
+    if target == "any":
+        return [k for k, _ in _fetch_trigger_options() if k != "any"]
+    return [target]

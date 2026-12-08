@@ -445,6 +445,7 @@ class FlowEditorPage(Adw.NavigationPage):
             "action",
             on_selected=self._on_action_added,
             prior_actions=list(self.flow.actions),
+            triggers=list(self.flow.triggers),
         )
         dlg.set_transient_for(self.get_root())
         dlg.present()
@@ -490,6 +491,7 @@ class FlowEditorPage(Adw.NavigationPage):
             on_selected=on_updated,
             edit_block=self.flow.actions[idx],
             prior_actions=list(self.flow.actions[:idx]),
+            triggers=list(self.flow.triggers),
         )
         dlg.set_transient_for(self.get_root())
         dlg.present()
