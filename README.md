@@ -37,7 +37,7 @@ Flow lets you build event-driven automation rules (*When → Then*) with conditi
 | **Keyboard Shortcut** | Native GTK4 shortcut capture dialog (`Ctrl` / `Alt` / `Super` / `Shift` + key) | — | — |
 | **Schedule & Time** | Specific time & days schedule, Repeat interval, Session / daemon startup | — | Time window & active days restriction |
 | **Wait / Delay** | — | Pause execution for a configurable delay between actions | — |
-| **Files & Folders** | Directory watcher (added, modified, removed via GIO) | Open file/folder/URL, Move, copy, rename, trash, or delete files/folders, Batch resize/convert images (`JPG`/`PNG`/`WebP`) & merge PDFs | File or folder exists on disk |
+| **Files & Folders** | Directory watcher (added, modified, removed via GIO) | Open file/folder/URL, Move, copy, rename, trash, or delete files/folders, Batch resize/convert images (`JPG`/`PNG`/`WebP`) & merge PDFs, **OCR Text Recognition** (extract text from images, scanned PDFs, or Wayland clipboard via Tesseract with auto-detected languages & dark-mode inversion) | File or folder exists on disk |
 | **Web & HTTP** | New unread email in GNOME Online Accounts (Google XOAUTH2 & IMAP, filtered by sender/subject/account) | HTTP `GET`/`POST` webhook request, Download file directly to folder | — |
 | **Text & Data** | — | Set text/template, Save/load named variables (`{var:...}`), Regex extract, Find & replace, Split & pick item, Strip HTML tags, Trim/case, Save or append to file, Ask AI (OpenAI / Gemini / Ollama) | — |
 | **Interaction & Prompts** | — | Native Libadwaita text input box or option selection menu | — |
@@ -70,6 +70,10 @@ Actions pass data forward via `{context}`, keep the initial input in `{trigger}`
 2. **Then 1 (`Files & Folders`):** `Image & PDF Tools` → *Convert Images to WebP* (max `1920px`, quality `85`) on all selected files in `{context}`
 3. **Then 2 (`System & Notify`):** `Send Notification` → *"Converted files:\n`{context}`"*
 
+### Example 3: Instant Screenshot & Scanned PDF OCR
+1. **When / Integration:** `Global Shortcut` (e.g. `Alt+F3` after copying a screenshot) **and** **Show in Files Context Menu** (for right-clicking images or scanned PDFs in Nautilus)
+2. **Then 1 (`Files & Folders`):** `OCR Text Recognition` → *Auto (`{context}` files, fallback to Clipboard)* extracts text into `{context}`
+3. **Then 2 (`Text & Data`):** `Save {context} to File` → writes recognized text to `~/Documents/ocr.txt`
 ---
 
 ## Requirements
@@ -79,13 +83,13 @@ Actions pass data forward via `{context}`, keep the initial input in `{trigger}`
   - `python3` with PyGObject (`python3-gi`), GTK 4 (`gir1.2-gtk-4.0`), and Libadwaita (`gir1.2-adw-1`)
   - `pipewire` / `wireplumber` (`wpctl`) for audio control
   - `bluez` (`bluetoothctl`) and `network-manager` (`nmcli`) for connectivity actions
-  - `wl-clipboard` (`wl-copy`, `wl-paste`) for clipboard write/clear actions
-  - **Optional (for Nautilus Quick Actions, Image/PDF tools & Webcam Motion Trigger):** `python3-nautilus`, `python3-pil`, `poppler-utils`, `python3-opencv`
+  - `wl-clipboard` (`wl-copy`, `wl-paste`) for clipboard write/clear/OCR image actions
+  - **Optional (for Nautilus Quick Actions, Image/PDF tools, OCR & Webcam Motion Trigger):** `python3-nautilus`, `python3-pil`, `poppler-utils`, `tesseract-ocr` (plus language packs e.g. `tesseract-ocr-hun`), `python3-opencv`
 
 On Debian / Ubuntu:
 
 ```bash
-sudo apt install python3-gi gir1.2-gtk-4.0 gir1.2-adw-1 wireplumber bluez network-manager wl-clipboard python3-nautilus python3-pil poppler-utils python3-opencv
+sudo apt install python3-gi gir1.2-gtk-4.0 gir1.2-adw-1 wireplumber bluez network-manager wl-clipboard python3-nautilus python3-pil poppler-utils tesseract-ocr tesseract-ocr-hun python3-opencv
 ```
 
 ---
@@ -146,14 +150,16 @@ systemctl --user status g-flow-daemon.service
 
 Create a `.py` file inside `g_flow/plugins/` defining:
 - `MODE`: `"trigger"`, `"action"`, or `"condition"`
-- `CATEGORY`, `TYPE`, `LABEL`, `DESCRIPTION`, and `SCHEMA`
-- Entry point function:
-  - `start_watch(trigger, fire_callback)` returning a cleanup callable (for triggers)
-  - `run(params, context="")` returning `bool` or `{"context": ...}`, `{"set_var": (name, val)}`, or `{"abort": True}` (for actions)
-  - `check(params)` returning `bool` (for conditions)
+- `CATEGORY`, `CATEGORY_TITLE`, `CATEGORY_ICON`, `TYPE`, `LABEL`, `DESCRIPTION`, and `SCHEMA`
+- **Optional UI Helpers:**
+  - `format_subtitle(params)` — returns a concise summary string for the rule editor card
+  - `OUTPUT_VALUES = ["..."]` or `get_output_values(params) -> list[str]` — declares known payload values so the `{}` variable picker automatically offers them in step/condition fields (e.g., `["prefer-dark", "default"]` or `["startup"]`)
+- **Entry Point Function:**
+  - **Triggers:** `start_watch(trigger, fire_callback)` returning a cleanup callable (`fire_callback(payload)` passes initial `{trigger}` / `{context}` data)
+  - **Actions:** `run(params, context="")` returning `bool`, `str` (sets `{context}`), or a `dict` (`{"context": ...}`, `{"set_var": (name, val)}`, `{"abort": True}`)
+  - **Conditions:** `check(params)` returning `bool`
 
 Restart the daemon (`systemctl --user restart g-flow-daemon.service`) to load new plugins automatically.
-
 ---
 
 ## Credits
