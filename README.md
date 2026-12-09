@@ -84,12 +84,12 @@ Actions pass data forward via `{context}`, keep the initial input in `{trigger}`
   - `pipewire` / `wireplumber` (`wpctl`) for audio control
   - `bluez` (`bluetoothctl`) and `network-manager` (`nmcli`) for connectivity actions
   - `wl-clipboard` (`wl-copy`, `wl-paste`) for clipboard write/clear/OCR image actions
-  - **Optional (for Nautilus Quick Actions, Image/PDF tools, OCR & Webcam Motion Trigger):** `python3-nautilus`, `python3-pil`, `poppler-utils`, `tesseract-ocr` (plus language packs e.g. `tesseract-ocr-hun`), `python3-opencv`
+  - **Optional (for Nautilus Quick Actions, Image/PDF tools, OCR & Webcam Motion Trigger, QR code):** `python3-nautilus`, `python3-pil`, `poppler-utils`, `tesseract-ocr` (plus language packs e.g. `tesseract-ocr-hun`), `python3-opencv`, `zbar-tools`, `qrencode`
 
 On Debian / Ubuntu:
 
 ```bash
-sudo apt install python3-gi gir1.2-gtk-4.0 gir1.2-adw-1 wireplumber bluez network-manager wl-clipboard python3-nautilus python3-pil poppler-utils tesseract-ocr tesseract-ocr-hun python3-opencv
+sudo apt install python3-gi gir1.2-gtk-4.0 gir1.2-adw-1 wireplumber bluez network-manager wl-clipboard python3-nautilus python3-pil poppler-utils tesseract-ocr tesseract-ocr-hun python3-opencv zbar-tools qrencode
 ```
 
 ---
