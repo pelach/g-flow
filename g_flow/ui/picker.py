@@ -172,7 +172,6 @@ class BlockPickerDialog(Adw.Window):
         # --- BAL OLDALSÁV (Kategóriák) ---
         left_toolbar = Adw.ToolbarView()
         left_header = Adw.HeaderBar(
-            show_start_title_buttons=False,
             show_end_title_buttons=False,
         )
         left_header.set_title_widget(Gtk.Label(label="Categories", css_classes=["heading"]))
@@ -192,7 +191,9 @@ class BlockPickerDialog(Adw.Window):
 
         self.list_page = Adw.NavigationPage(title=self.get_title())
         list_toolbar = Adw.ToolbarView()
-        list_toolbar.add_top_bar(Adw.HeaderBar())
+        list_toolbar.add_top_bar(Adw.HeaderBar(
+            show_start_title_buttons=False,
+        ))
 
         self.stack = Gtk.Stack()
         self.stack.set_transition_type(Gtk.StackTransitionType.CROSSFADE)
@@ -404,7 +405,7 @@ class BlockPickerDialog(Adw.Window):
     def _push_config_page(self, title: str, content_widget: Gtk.Widget):
         nav_page = Adw.NavigationPage(title=title)
         toolbar = Adw.ToolbarView()
-        toolbar.add_top_bar(Adw.HeaderBar())
+        toolbar.add_top_bar(Adw.HeaderBar(show_start_title_buttons=False))
         scroll = Gtk.ScrolledWindow(vexpand=True, hexpand=True)
         scroll.set_child(content_widget)
         toolbar.set_content(scroll)
