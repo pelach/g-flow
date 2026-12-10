@@ -24,11 +24,14 @@ uninstall() {
 
     rm -f "$SYSTEMD_DIR/g-flow-daemon.service"
     rm -f "$BIN_DIR/flow"
-    rm -f "$DESKTOP_DIR/io.github.pelach.GFlow.desktop" "$DESKTOP_DIR/org.gnome.Flow.desktop"
-    rm -f "$ICON_DIR/io.github.pelach.GFlow.svg" "$ICON_DIR/org.gnome.Flow.svg"
-    rm -f "$SYMBOLIC_ICON_DIR/io.github.pelach.GFlow-symbolic.svg"
+    rm -f "$DESKTOP_DIR/io.github.pelach.gflow.desktop" "$DESKTOP_DIR/org.gnome.flow.desktop"
+    rm -f "$ICON_DIR/io.github.pelach.gflow.svg" "$ICON_DIR/org.gnome.flow.svg"
+    rm -f "$SYMBOLIC_ICON_DIR/io.github.pelach.gflow-symbolic.svg"
     rm -rf "$APP_DIR"
     rm -rf "$EXT_DIR"
+    rm -f "$DESKTOP_DIR/io.github.pelach.GFlow.desktop"
+    rm -f "$ICON_DIR/io.github.pelach.GFlow.svg"
+    rm -f "$SYMBOLIC_ICON_DIR/io.github.pelach.GFlow-symbolic.svg"
 
     systemctl --user daemon-reload 2>/dev/null || true
     update-desktop-database "$DESKTOP_DIR" 2>/dev/null || true
@@ -100,11 +103,17 @@ EOF
 chmod +x "$BIN_DIR/flow"
 
 # Ikonok és .desktop fájl telepítése
-cp "$REPO_DIR/data/io.github.pelach.GFlow.svg" "$ICON_DIR/"
-if [ -f "$REPO_DIR/data/io.github.pelach.GFlow-symbolic.svg" ]; then
-    cp "$REPO_DIR/data/io.github.pelach.GFlow-symbolic.svg" "$SYMBOLIC_ICON_DIR/"
+cp "$REPO_DIR/data/io.github.pelach.gflow.svg" "$ICON_DIR/"
+if [ -f "$REPO_DIR/data/io.github.pelach.gflow-symbolic.svg" ]; then
+    cp "$REPO_DIR/data/io.github.pelach.gflow-symbolic.svg" "$SYMBOLIC_ICON_DIR/"
 fi
-sed "s|^Exec=flow$|Exec=$BIN_DIR/flow|" "$REPO_DIR/data/io.github.pelach.GFlow.desktop" > "$DESKTOP_DIR/io.github.pelach.GFlow.desktop"
+sed "s|^Exec=flow$|Exec=$BIN_DIR/flow|" "$REPO_DIR/data/io.github.pelach.gflow.desktop" > "$DESKTOP_DIR/io.github.pelach.gflow.desktop"
+
+# Régi törlése
+rm -f "$DESKTOP_DIR/io.github.pelach.GFlow.desktop"
+rm -f "$ICON_DIR/io.github.pelach.GFlow.svg"
+rm -f "$SYMBOLIC_ICON_DIR/io.github.pelach.GFlow-symbolic.svg"
+
 update-desktop-database "$DESKTOP_DIR" 2>/dev/null || true
 gtk-update-icon-cache -f -t "$HOME/.local/share/icons/hicolor" 2>/dev/null || true
 

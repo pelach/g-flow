@@ -104,7 +104,7 @@ export default class GFlowBridgeExtension extends Extension {
         this._indicator.visible = false;
 
         const icon = new St.Icon({
-            icon_name: 'io.github.pelach.GFlow-symbolic',
+            icon_name: 'io.github.pelach.gflow-symbolic',
             style_class: 'system-status-icon',
         });
         this._indicator.add_child(icon);

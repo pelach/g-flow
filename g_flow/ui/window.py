@@ -1071,7 +1071,7 @@ class MainWindow(Adw.ApplicationWindow):
 
 class GFlowApp(Adw.Application):
     def __init__(self):
-        super().__init__(application_id="io.github.pelach.GFlow")
+        super().__init__(application_id="io.github.pelach.gflow")
 
     def do_activate(self):
         win = self.props.active_window

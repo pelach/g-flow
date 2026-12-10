@@ -202,11 +202,11 @@ class FlowEngine:
                     (
                         "G-Flow",
                         0,
-                        "io.github.pelach.GFlow",
+                        "io.github.pelach.gflow",
                         title,
                         body,
                         [],
-                        {"desktop-entry": GLib.Variant("s", "io.github.pelach.GFlow")},
+                        {"desktop-entry": GLib.Variant("s", "io.github.pelach.gflow")},
                         -1,
                     ),
                 ),
