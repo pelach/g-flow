@@ -5,7 +5,7 @@ PartOf=graphical-session.target
 
 [Service]
 Type=simple
-ExecStart=%h/.local/bin/flow --daemon
+ExecStart=/usr/bin/flow --daemon
 Restart=on-failure
 RestartSec=3
 

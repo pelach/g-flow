@@ -2,15 +2,26 @@
 set -e
 
 REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-APP_DIR="$HOME/.local/share/g-flow"
-BIN_DIR="$HOME/.local/bin"
-DESKTOP_DIR="$HOME/.local/share/applications"
-ICON_DIR="$HOME/.local/share/icons/hicolor/scalable/apps"
-SYMBOLIC_ICON_DIR="$HOME/.local/share/icons/hicolor/symbolic/apps"
+
+# Rendszer-szintű útvonalak (GNOME Keresés és Alkalmazások integrációhoz)
+APP_DIR="/usr/share/g-flow"
+BIN_DIR="/usr/bin"
+DESKTOP_DIR="/usr/share/applications"
+ICON_DIR="/usr/share/icons/hicolor/scalable/apps"
+SYMBOLIC_ICON_DIR="/usr/share/icons/hicolor/symbolic/apps"
+SEARCH_DIR="/usr/share/gnome-shell/search-providers"
+
+# Felhasználói munkamenethez kötött útvonalak (systemd user, Shell híd, Nautilus)
 SYSTEMD_DIR="$HOME/.config/systemd/user"
 EXT_UUID="g-flow-bridge@pelach.github.com"
 EXT_DIR="$HOME/.local/share/gnome-shell/extensions/$EXT_UUID"
 NAUTILUS_EXT_DIR="$HOME/.local/share/nautilus-python/extensions"
+
+if [ "$EUID" -eq 0 ]; then
+    echo "Hiba: Ne futtasd a teljes scriptet sudo-val, mert a user systemd és GNOME kiterjesztések a saját fiókodhoz kellenek!"
+    echo "Futtasd simán így: ./install.sh (a script bekéri a sudo jelszót, ahol szükséges)"
+    exit 1
+fi
 
 uninstall() {
     echo "G-Flow eltávolítása..."
@@ -22,22 +33,26 @@ uninstall() {
         gnome-extensions disable "$EXT_UUID" 2>/dev/null || true
     fi
 
+    # Felhasználói fájlok és régi ~/.local maradványok törlése
     rm -f "$SYSTEMD_DIR/g-flow-daemon.service"
-    rm -f "$BIN_DIR/flow"
-    rm -f "$DESKTOP_DIR/io.github.pelach.gflow.desktop" "$DESKTOP_DIR/org.gnome.flow.desktop"
-    rm -f "$ICON_DIR/io.github.pelach.gflow.svg" "$ICON_DIR/org.gnome.flow.svg"
-    rm -f "$SYMBOLIC_ICON_DIR/io.github.pelach.gflow-symbolic.svg"
-    rm -rf "$APP_DIR"
     rm -rf "$EXT_DIR"
-    rm -f "$DESKTOP_DIR/io.github.pelach.GFlow.desktop"
-    rm -f "$ICON_DIR/io.github.pelach.GFlow.svg"
-    rm -f "$SYMBOLIC_ICON_DIR/io.github.pelach.GFlow-symbolic.svg"
+    rm -f "$NAUTILUS_EXT_DIR/g_flow_nautilus.py"
+    rm -rf "$HOME/.local/share/g-flow"
+    rm -f "$HOME/.local/bin/flow"
+    rm -f "$HOME/.local/share/applications/io.github.pelach.gflow.desktop"
+    rm -f "$HOME/.local/share/gnome-shell/search-providers/io.github.pelach.gflow.search-provider.ini"
+
+    # Rendszer-szintű fájlok törlése
+    sudo rm -f "$BIN_DIR/flow" "/usr/local/bin/flow"
+    sudo rm -f "$DESKTOP_DIR/io.github.pelach.gflow.desktop" "$DESKTOP_DIR/org.gnome.flow.desktop" "$DESKTOP_DIR/io.github.pelach.GFlow.desktop"
+    sudo rm -f "$ICON_DIR/io.github.pelach.gflow.svg" "$ICON_DIR/org.gnome.flow.svg" "$ICON_DIR/io.github.pelach.GFlow.svg"
+    sudo rm -f "$SYMBOLIC_ICON_DIR/io.github.pelach.gflow-symbolic.svg" "$SYMBOLIC_ICON_DIR/io.github.pelach.GFlow-symbolic.svg"
+    sudo rm -f "$SEARCH_DIR/io.github.pelach.gflow.search-provider.ini"
+    sudo rm -rf "$APP_DIR"
 
     systemctl --user daemon-reload 2>/dev/null || true
-    update-desktop-database "$DESKTOP_DIR" 2>/dev/null || true
-    gtk-update-icon-cache -f -t "$HOME/.local/share/icons/hicolor" 2>/dev/null || true
-
-    rm -f "$NAUTILUS_EXT_DIR/g_flow_nautilus.py"
+    sudo update-desktop-database "$DESKTOP_DIR" 2>/dev/null || true
+    sudo gtk-update-icon-cache -f -t "/usr/share/icons/hicolor" 2>/dev/null || true
     nautilus -q 2>/dev/null || true
 
     echo ""
@@ -49,19 +64,24 @@ if [ "$1" = "uninstall" ] || [ "$1" = "--uninstall" ]; then
     exit 0
 fi
 
-mkdir -p "$BIN_DIR" "$DESKTOP_DIR" "$ICON_DIR" "$SYMBOLIC_ICON_DIR" "$SYSTEMD_DIR" "$(dirname "$EXT_DIR")"
+# Rendszer-szintű jogosultság kérése előre
+sudo -v
 
-# Régi /usr/local/bin/flow figyelmeztetés, ha maradt korábbi tesztből
-if [ -f "/usr/local/bin/flow" ]; then
-    echo "Megjegyzés: /usr/local/bin/flow létezik. Ha az előbbre van a PATH-ban, törölheted: sudo rm /usr/local/bin/flow"
-fi
+# Korábbi felhasználói szintű telepítés maradványainak takarítása, hogy ne legyen duplikáció
+rm -rf "$HOME/.local/share/g-flow" "$HOME/.local/bin/flow" \
+       "$HOME/.local/share/applications/io.github.pelach.gflow.desktop" \
+       "$HOME/.local/share/gnome-shell/search-providers/io.github.pelach.gflow.search-provider.ini"
 
-rm -rf "$APP_DIR" "$EXT_DIR"
+sudo mkdir -p "$BIN_DIR" "$DESKTOP_DIR" "$ICON_DIR" "$SYMBOLIC_ICON_DIR" "$SEARCH_DIR"
+mkdir -p "$SYSTEMD_DIR" "$(dirname "$EXT_DIR")"
+
+sudo rm -rf "$APP_DIR"
+rm -rf "$EXT_DIR"
 
 if [ "$1" = "--dev" ]; then
     echo "Fejlesztői mód: szimbolikus linkek létrehozása..."
-    
-    ln -s "$REPO_DIR" "$APP_DIR"
+
+    sudo ln -s "$REPO_DIR" "$APP_DIR"
     if [ -d "$REPO_DIR/data/shell-bridge" ]; then
         ln -s "$REPO_DIR/data/shell-bridge" "$EXT_DIR"
     fi
@@ -72,10 +92,10 @@ if [ "$1" = "--dev" ]; then
     fi
 else
     echo "Alkalmazás fájlok másolása ide: $APP_DIR..."
-    mkdir -p "$APP_DIR"
-    cp "$REPO_DIR/flow.py" "$APP_DIR/"
-    cp -r "$REPO_DIR/g_flow" "$APP_DIR/"
-    find "$APP_DIR" -type d -name "__pycache__" -exec rm -rf {} + 2>/dev/null || true
+    sudo mkdir -p "$APP_DIR"
+    sudo cp "$REPO_DIR/flow.py" "$APP_DIR/"
+    sudo cp -r "$REPO_DIR/g_flow" "$APP_DIR/"
+    sudo find "$APP_DIR" -type d -name "__pycache__" -exec rm -rf {} + 2>/dev/null || true
 
     if [ -d "$REPO_DIR/data/shell-bridge" ]; then
         echo "GNOME Shell híd-kiterjesztés telepítése ($EXT_UUID)..."
@@ -83,7 +103,7 @@ else
         cp -f "$REPO_DIR/data/shell-bridge/metadata.json" "$EXT_DIR/"
         cp -f "$REPO_DIR/data/shell-bridge/extension.js" "$EXT_DIR/"
     fi
-    
+
     if [ -f "$REPO_DIR/data/nautilus/g_flow_nautilus.py" ]; then
         echo "Nautilus jobbklikkes bővítmény telepítése..."
         mkdir -p "$NAUTILUS_EXT_DIR"
@@ -95,27 +115,32 @@ if [ -d "$REPO_DIR/data/shell-bridge" ] && command -v gnome-extensions >/dev/nul
     gnome-extensions enable "$EXT_UUID" 2>/dev/null || true
 fi
 
-# Futtatható parancs létrehozása (~/.local/bin/flow)
-cat > "$BIN_DIR/flow" <<EOF
+# Futtatható parancs létrehozása (/usr/bin/flow)
+sudo tee "$BIN_DIR/flow" >/dev/null <<EOF
 #!/usr/bin/env bash
 exec python3 "$APP_DIR/flow.py" "\$@"
 EOF
-chmod +x "$BIN_DIR/flow"
+sudo chmod +x "$BIN_DIR/flow"
 
-# Ikonok és .desktop fájl telepítése
-cp "$REPO_DIR/data/io.github.pelach.gflow.svg" "$ICON_DIR/"
+# Ikonok és .desktop fájl telepítése rendszer-szintre
+sudo cp "$REPO_DIR/data/io.github.pelach.gflow.svg" "$ICON_DIR/"
 if [ -f "$REPO_DIR/data/io.github.pelach.gflow-symbolic.svg" ]; then
-    cp "$REPO_DIR/data/io.github.pelach.gflow-symbolic.svg" "$SYMBOLIC_ICON_DIR/"
+    sudo cp "$REPO_DIR/data/io.github.pelach.gflow-symbolic.svg" "$SYMBOLIC_ICON_DIR/"
 fi
-sed "s|^Exec=flow$|Exec=$BIN_DIR/flow|" "$REPO_DIR/data/io.github.pelach.gflow.desktop" > "$DESKTOP_DIR/io.github.pelach.gflow.desktop"
+sed "s|^Exec=flow$|Exec=$BIN_DIR/flow|" "$REPO_DIR/data/io.github.pelach.gflow.desktop" | sudo tee "$DESKTOP_DIR/io.github.pelach.gflow.desktop" >/dev/null
 
-# Régi törlése
-rm -f "$DESKTOP_DIR/io.github.pelach.GFlow.desktop"
-rm -f "$ICON_DIR/io.github.pelach.GFlow.svg"
-rm -f "$SYMBOLIC_ICON_DIR/io.github.pelach.GFlow-symbolic.svg"
+# Régi nagybetűs fájlok törlése
+sudo rm -f "$DESKTOP_DIR/io.github.pelach.GFlow.desktop"
+sudo rm -f "$ICON_DIR/io.github.pelach.GFlow.svg"
+sudo rm -f "$SYMBOLIC_ICON_DIR/io.github.pelach.GFlow-symbolic.svg"
 
-update-desktop-database "$DESKTOP_DIR" 2>/dev/null || true
-gtk-update-icon-cache -f -t "$HOME/.local/share/icons/hicolor" 2>/dev/null || true
+# GNOME Shell Search Provider telepítése
+if [ -f "$REPO_DIR/data/io.github.pelach.gflow.search-provider.ini" ]; then
+    sudo cp -f "$REPO_DIR/data/io.github.pelach.gflow.search-provider.ini" "$SEARCH_DIR/"
+fi
+
+sudo update-desktop-database "$DESKTOP_DIR" 2>/dev/null || true
+sudo gtk-update-icon-cache -f -t "/usr/share/icons/hicolor" 2>/dev/null || true
 
 # Systemd user service telepítése és indítása
 cp "$REPO_DIR/data/g-flow-daemon.service" "$SYSTEMD_DIR/"
@@ -131,4 +156,4 @@ echo ""
 echo "G-Flow sikeresen telepítve!"
 echo " - Alkalmazásindító: keresd a 'G-Flow' ikont a menüben"
 echo " - Háttérszolgáltatás állapota: systemctl --user status g-flow-daemon.service"
-echo " - Megjegyzés: a Shell híd (vágólap és ablakkezelés) aktiválásához egy kijelentkezés/bejelentkezés szükséges."
+echo " - Megjegyzés: a Shell híd és a rendszerkeresés aktiválásához egy kijelentkezés/bejelentkezés szükséges."

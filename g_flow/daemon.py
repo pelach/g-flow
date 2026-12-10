@@ -1,5 +1,6 @@
 import json
 import signal
+import subprocess
 import time
 from datetime import datetime
 import gi
@@ -36,7 +37,34 @@ DBUS_XML = """
   </interface>
 </node>
 """
-
+SEARCH_PROVIDER_XML = """
+<node>
+  <interface name="org.gnome.Shell.SearchProvider2">
+    <method name="GetInitialResultSet">
+      <arg type="as" name="terms" direction="in" />
+      <arg type="as" name="results" direction="out" />
+    </method>
+    <method name="GetSubsearchResultSet">
+      <arg type="as" name="previous_results" direction="in" />
+      <arg type="as" name="terms" direction="in" />
+      <arg type="as" name="results" direction="out" />
+    </method>
+    <method name="GetResultMetas">
+      <arg type="as" name="identifiers" direction="in" />
+      <arg type="aa{sv}" name="metas" direction="out" />
+    </method>
+    <method name="ActivateResult">
+      <arg type="s" name="identifier" direction="in" />
+      <arg type="as" name="terms" direction="in" />
+      <arg type="u" name="timestamp" direction="in" />
+    </method>
+    <method name="LaunchSearch">
+      <arg type="as" name="terms" direction="in" />
+      <arg type="u" name="timestamp" direction="in" />
+    </method>
+  </interface>
+</node>
+"""
 
 class FlowDaemon:
     def __init__(self):
@@ -54,6 +82,7 @@ class FlowDaemon:
         # D-Bus erőforrás-azonosítók a tiszta leiratkozáshoz
         self._bus_owner_id: int | None = None
         self._dbus_reg_id: int | None = None
+        self._search_reg_id: int | None = None
         self._session_bus: Gio.DBusConnection | None = None
         self._udisks_sub_id: int | None = None
 
@@ -120,6 +149,10 @@ class FlowDaemon:
             self._session_bus.unregister_object(self._dbus_reg_id)
             self._dbus_reg_id = None
 
+        if self._search_reg_id is not None and self._session_bus:
+            self._session_bus.unregister_object(self._search_reg_id)
+            self._search_reg_id = None
+
         if self._bus_owner_id is not None:
             Gio.bus_unown_name(self._bus_owner_id)
             self._bus_owner_id = None
@@ -151,6 +184,17 @@ class FlowDaemon:
             OBJECT_PATH,
             node_info.interfaces[0],
             self._handle_method_call,
+            None,
+            None,
+        )
+        self._register_search_provider(connection)
+
+    def _register_search_provider(self, connection: Gio.DBusConnection):
+        node_info = Gio.DBusNodeInfo.new_for_xml(SEARCH_PROVIDER_XML)
+        self._search_reg_id = connection.register_object(
+            "/io/github/pelach/GFlow/SearchProvider",
+            node_info.interfaces[0],
+            self._on_search_method_call,
             None,
             None,
         )
@@ -502,3 +546,70 @@ class FlowDaemon:
 
         self._schedule_next_minute_check()
         return False
+
+    def _register_search_provider(self, connection: Gio.DBusConnection):
+        node_info = Gio.DBusNodeInfo.new_for_xml(SEARCH_PROVIDER_XML)
+        connection.register_object(
+            "/io/github/pelach/GFlow/SearchProvider",
+            node_info.interfaces[0],
+            self._on_search_method_call,
+            None,
+            None,
+        )
+
+    def _match_flows(self, terms: list[str], subset: list[str] | None = None) -> list[str]:
+        q = [t.lower() for t in terms if t.strip()]
+        if not q:
+            return []
+        matched = []
+        for f in load_flows():
+            if subset is not None and f.id not in subset:
+                continue
+            haystack = f"{f.name} {f.slug}".lower()
+            if all(term in haystack for term in q):
+                matched.append(f.id)
+        return matched
+
+    def _on_search_method_call(
+        self, connection, sender, object_path, interface_name, method_name, parameters, invocation
+    ):
+        if method_name == "GetInitialResultSet":
+            (terms,) = parameters.unpack()
+            res = self._match_flows(terms)
+            invocation.return_value(GLib.Variant("(as)", (res,)))
+
+        elif method_name == "GetSubsearchResultSet":
+            prev_results, terms = parameters.unpack()
+            res = self._match_flows(terms, subset=prev_results)
+            invocation.return_value(GLib.Variant("(as)", (res,)))
+
+        elif method_name == "GetResultMetas":
+            (identifiers,) = parameters.unpack()
+            flows_by_id = {f.id: f for f in load_flows()}
+            metas = []
+            for fid in identifiers:
+                f = flows_by_id.get(fid)
+                if not f:
+                    continue
+                status = "Aktív" if f.enabled else "Letiltva"
+                metas.append({
+                    "id": GLib.Variant("s", f.id),
+                    "name": GLib.Variant("s", f.name),
+                    "description": GLib.Variant("s", f"G-Flow szabály ({status}) – kattints a futtatáshoz"),
+                    "gicon": GLib.Variant("s", "io.github.pelach.gflow"),
+                })
+            invocation.return_value(GLib.Variant("(aa{sv})", (metas,)))
+
+        elif method_name == "ActivateResult":
+            identifier, _terms, _timestamp = parameters.unpack()
+            for f in load_flows():
+                if f.id == identifier:
+                    # Külön szálon futtatjuk, hogy ne blokkolja a D-Bus hívást
+                    GLib.idle_add(lambda fl=f: self.engine.execute_flow(fl, force=True) and False)
+                    break
+            invocation.return_value(None)
+
+        elif method_name == "LaunchSearch":
+            # Ha a bal oldali G-Flow ikonra kattintanak az Áttekintésben, nyissa meg a UI-t
+            subprocess.Popen(["flow"])
+            invocation.return_value(None)
