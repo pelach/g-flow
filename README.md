@@ -81,22 +81,33 @@ Actions pass data forward via `{context}`, keep the initial input in `{trigger}`
 ## Requirements
 
 - **OS / Desktop:** Linux with GNOME 48+ (Wayland or X11)
-- **System Packages:**
-  - `python3` with PyGObject (`python3-gi`), GTK 4 (`gir1.2-gtk-4.0`), and Libadwaita (`gir1.2-adw-1`)
-  - `pipewire` / `wireplumber` (`wpctl`) for audio control
-  - `bluez` (`bluetoothctl`) and `network-manager` (`nmcli`) for connectivity actions
-  - `wl-clipboard` (`wl-copy`, `wl-paste`) for clipboard write/clear/OCR image actions
-  - **Optional (for Nautilus Quick Actions, Image/PDF tools, OCR & Webcam Motion Trigger, QR code):** `python3-nautilus`, `python3-pil`, `poppler-utils`, `tesseract-ocr` (plus language packs e.g. `tesseract-ocr-hun`), `python3-opencv`, `zbar-tools`, `qrencode`
-
-On Debian / Ubuntu:
-
-```bash
-sudo apt install python3-gi gir1.2-gtk-4.0 gir1.2-adw-1 wireplumber bluez network-manager wl-clipboard python3-nautilus python3-pil poppler-utils tesseract-ocr tesseract-ocr-hun python3-opencv zbar-tools qrencode
-```
+- **Core System Packages (installed automatically when using the `.deb` package):**
+  - `python3`, `python3-gi`, `gir1.2-gtk-4.0`, `gir1.2-adw-1`
+- **Recommended / Optional Packages (for audio, Bluetooth/Wi-Fi, Wayland clipboard, Nautilus Quick Actions, Image/PDF tools, OCR, Webcam presence, and QR codes):**
+  - `wireplumber`, `bluez`, `network-manager`, `wl-clipboard`, `python3-nautilus`, `python3-pil`, `poppler-utils`, `tesseract-ocr` (plus language packs e.g. `tesseract-ocr-hun`), `python3-opencv`, `zbar-tools`, `qrencode`
 
 ---
 
 ## Installation
+
+### Option A: Debian / Ubuntu `.deb` Package (Recommended)
+
+1. Download `g-flow_<version>_all.deb` from the [Releases](https://github.com/pelach/g-flow/releases) page (or build it yourself from source using `./build-deb.sh`).
+2. Install it via `apt` (automatically resolves required and recommended dependencies):
+
+```bash
+sudo apt install ./g-flow_*_all.deb
+```
+
+To remove the package later (preserves your saved rules in `~/.config/g-flow`):
+
+```bash
+sudo apt remove g-flow
+```
+
+---
+
+### Option B: Install from Source
 
 1. Clone the repository:
 
@@ -105,28 +116,31 @@ git clone [https://github.com/pelach/g-flow.git](https://github.com/pelach/g-flo
 cd g-flow
 ```
 
-2. Run the installer as your regular user (do **not** run the whole script with `sudo`; it will prompt for `sudo` automatically when installing system-wide files into `/usr/share/g-flow`, `/usr/bin/flow`, `/usr/share/applications`, and `/usr/share/gnome-shell/search-providers`):
+2. Run the installer as your regular user (do **not** run the whole script with `sudo`; it will prompt for `sudo` automatically when installing system-wide files into `/usr/share/` and `/usr/bin/flow`):
 
 ```bash
 ./install.sh
 ```
 
-*(For development, `./install.sh --dev` symlinks the repository directory to `/usr/share/g-flow` instead of copying files.)*
+*(For development, `./install.sh --dev` symlinks the repository directory to `/usr/share/g-flow` instead of copying files. Run `./install.sh uninstall` to remove.)*
 
-3. **Activate Wayland Shell Bridge & Overview Search (first install only):**
+---
+
+### Post-Install: Activate Wayland Shell Bridge & Overview Search
+
 Log out and log back in once so GNOME Shell registers `g-flow-bridge@pelach.github.com` and the system search provider, then ensure the extension is enabled:
 
 ```bash
 gnome-extensions enable g-flow-bridge@pelach.github.com
 ```
 
-### Uninstall
+### Building the `.deb` Package from Source
 
 ```bash
-./install.sh uninstall
+./build-deb.sh 1.0.0
 ```
 
-*(Your saved rules in `~/.config/g-flow` are preserved.)*
+The resulting package is written to `build/g-flow_1.0.0_all.deb`.
 
 ---
 
@@ -175,4 +189,3 @@ Developed by [@pelach](https://github.com/pelach) with AI assistance from **Goog
 ## License
 
 See [LICENSE](LICENSE) for details.
-````

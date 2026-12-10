@@ -3,19 +3,17 @@ set -e
 
 REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
-# Rendszer-szintű útvonalak (GNOME Keresés és Alkalmazások integrációhoz)
+# Rendszer-szintű útvonalak (100%-ban kompatibilis a leendő .deb struktúrával)
 APP_DIR="/usr/share/g-flow"
 BIN_DIR="/usr/bin"
 DESKTOP_DIR="/usr/share/applications"
 ICON_DIR="/usr/share/icons/hicolor/scalable/apps"
 SYMBOLIC_ICON_DIR="/usr/share/icons/hicolor/symbolic/apps"
 SEARCH_DIR="/usr/share/gnome-shell/search-providers"
-
-# Felhasználói munkamenethez kötött útvonalak (systemd user, Shell híd, Nautilus)
-SYSTEMD_DIR="$HOME/.config/systemd/user"
 EXT_UUID="g-flow-bridge@pelach.github.com"
-EXT_DIR="$HOME/.local/share/gnome-shell/extensions/$EXT_UUID"
-NAUTILUS_EXT_DIR="$HOME/.local/share/nautilus-python/extensions"
+EXT_DIR="/usr/share/gnome-shell/extensions/$EXT_UUID"
+NAUTILUS_EXT_DIR="/usr/share/nautilus-python/extensions"
+SYSTEMD_DIR="/usr/lib/systemd/user"
 
 if [ "$EUID" -eq 0 ]; then
     echo "Hiba: Ne futtasd a teljes scriptet sudo-val, mert a user systemd és GNOME kiterjesztések a saját fiókodhoz kellenek!"
@@ -33,10 +31,10 @@ uninstall() {
         gnome-extensions disable "$EXT_UUID" 2>/dev/null || true
     fi
 
-    # Felhasználói fájlok és régi ~/.local maradványok törlése
-    rm -f "$SYSTEMD_DIR/g-flow-daemon.service"
-    rm -rf "$EXT_DIR"
-    rm -f "$NAUTILUS_EXT_DIR/g_flow_nautilus.py"
+    # Régi felhasználói (~/.local és ~/.config) maradványok törlése
+    rm -f "$HOME/.config/systemd/user/g-flow-daemon.service"
+    rm -rf "$HOME/.local/share/gnome-shell/extensions/$EXT_UUID"
+    rm -f "$HOME/.local/share/nautilus-python/extensions/g_flow_nautilus.py"
     rm -rf "$HOME/.local/share/g-flow"
     rm -f "$HOME/.local/bin/flow"
     rm -f "$HOME/.local/share/applications/io.github.pelach.gflow.desktop"
@@ -48,6 +46,9 @@ uninstall() {
     sudo rm -f "$ICON_DIR/io.github.pelach.gflow.svg" "$ICON_DIR/org.gnome.flow.svg" "$ICON_DIR/io.github.pelach.GFlow.svg"
     sudo rm -f "$SYMBOLIC_ICON_DIR/io.github.pelach.gflow-symbolic.svg" "$SYMBOLIC_ICON_DIR/io.github.pelach.GFlow-symbolic.svg"
     sudo rm -f "$SEARCH_DIR/io.github.pelach.gflow.search-provider.ini"
+    sudo rm -f "$NAUTILUS_EXT_DIR/g_flow_nautilus.py"
+    sudo rm -f "$SYSTEMD_DIR/g-flow-daemon.service"
+    sudo rm -rf "$EXT_DIR"
     sudo rm -rf "$APP_DIR"
 
     systemctl --user daemon-reload 2>/dev/null || true
@@ -67,28 +68,29 @@ fi
 # Rendszer-szintű jogosultság kérése előre
 sudo -v
 
-# Korábbi felhasználói szintű telepítés maradványainak takarítása, hogy ne legyen duplikáció
+# Korábbi felhasználói szintű telepítés maradványainak takarítása, hogy ne ütközzenek a rendszer-szintűvel
 rm -rf "$HOME/.local/share/g-flow" "$HOME/.local/bin/flow" \
        "$HOME/.local/share/applications/io.github.pelach.gflow.desktop" \
-       "$HOME/.local/share/gnome-shell/search-providers/io.github.pelach.gflow.search-provider.ini"
+       "$HOME/.local/share/gnome-shell/search-providers/io.github.pelach.gflow.search-provider.ini" \
+       "$HOME/.local/share/gnome-shell/extensions/$EXT_UUID" \
+       "$HOME/.local/share/nautilus-python/extensions/g_flow_nautilus.py" \
+       "$HOME/.config/systemd/user/g-flow-daemon.service"
 
-sudo mkdir -p "$BIN_DIR" "$DESKTOP_DIR" "$ICON_DIR" "$SYMBOLIC_ICON_DIR" "$SEARCH_DIR"
-mkdir -p "$SYSTEMD_DIR" "$(dirname "$EXT_DIR")"
+sudo mkdir -p "$BIN_DIR" "$DESKTOP_DIR" "$ICON_DIR" "$SYMBOLIC_ICON_DIR" \
+              "$SEARCH_DIR" "$(dirname "$EXT_DIR")" "$NAUTILUS_EXT_DIR" "$SYSTEMD_DIR"
 
-sudo rm -rf "$APP_DIR"
-rm -rf "$EXT_DIR"
+sudo rm -rf "$APP_DIR" "$EXT_DIR"
 
 if [ "$1" = "--dev" ]; then
     echo "Fejlesztői mód: szimbolikus linkek létrehozása..."
 
     sudo ln -s "$REPO_DIR" "$APP_DIR"
     if [ -d "$REPO_DIR/data/shell-bridge" ]; then
-        ln -s "$REPO_DIR/data/shell-bridge" "$EXT_DIR"
+        sudo ln -s "$REPO_DIR/data/shell-bridge" "$EXT_DIR"
     fi
 
     if [ -f "$REPO_DIR/data/nautilus/g_flow_nautilus.py" ]; then
-        mkdir -p "$NAUTILUS_EXT_DIR"
-        ln -sf "$REPO_DIR/data/nautilus/g_flow_nautilus.py" "$NAUTILUS_EXT_DIR/g_flow_nautilus.py"
+        sudo ln -sf "$REPO_DIR/data/nautilus/g_flow_nautilus.py" "$NAUTILUS_EXT_DIR/g_flow_nautilus.py"
     fi
 else
     echo "Alkalmazás fájlok másolása ide: $APP_DIR..."
@@ -99,15 +101,14 @@ else
 
     if [ -d "$REPO_DIR/data/shell-bridge" ]; then
         echo "GNOME Shell híd-kiterjesztés telepítése ($EXT_UUID)..."
-        mkdir -p "$EXT_DIR"
-        cp -f "$REPO_DIR/data/shell-bridge/metadata.json" "$EXT_DIR/"
-        cp -f "$REPO_DIR/data/shell-bridge/extension.js" "$EXT_DIR/"
+        sudo mkdir -p "$EXT_DIR"
+        sudo cp -f "$REPO_DIR/data/shell-bridge/metadata.json" "$EXT_DIR/"
+        sudo cp -f "$REPO_DIR/data/shell-bridge/extension.js" "$EXT_DIR/"
     fi
 
     if [ -f "$REPO_DIR/data/nautilus/g_flow_nautilus.py" ]; then
         echo "Nautilus jobbklikkes bővítmény telepítése..."
-        mkdir -p "$NAUTILUS_EXT_DIR"
-        cp -f "$REPO_DIR/data/nautilus/g_flow_nautilus.py" "$NAUTILUS_EXT_DIR/"
+        sudo cp -f "$REPO_DIR/data/nautilus/g_flow_nautilus.py" "$NAUTILUS_EXT_DIR/"
     fi
 fi
 
@@ -142,8 +143,8 @@ fi
 sudo update-desktop-database "$DESKTOP_DIR" 2>/dev/null || true
 sudo gtk-update-icon-cache -f -t "/usr/share/icons/hicolor" 2>/dev/null || true
 
-# Systemd user service telepítése és indítása
-cp "$REPO_DIR/data/g-flow-daemon.service" "$SYSTEMD_DIR/"
+# Systemd user service telepítése rendszer-szintre (/usr/lib/systemd/user/) és indítása
+sed "s|^ExecStart=.*|ExecStart=$BIN_DIR/flow --daemon|" "$REPO_DIR/data/g-flow-daemon.service" | sudo tee "$SYSTEMD_DIR/g-flow-daemon.service" >/dev/null
 systemctl --user daemon-reload
 
 # Ha korábban kézzel indított daemon futott, leállítjuk, hogy a systemd vegye át
