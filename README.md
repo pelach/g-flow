@@ -3,6 +3,7 @@
 **Visual IF-THEN desktop automation for GNOME & Libadwaita.**
 
 Flow lets you build event-driven automation rules (*When → Then*) with conditional validity gates (*Valid When*) for your GNOME desktop using a native GTK4 / Libadwaita interface, a lightweight background `systemd` user daemon, GNOME Shell & Nautilus integrations, and a CLI tool (`flow`).
+
 ---
 
 ## Screenshots
@@ -15,18 +16,18 @@ Flow lets you build event-driven automation rules (*When → Then*) with conditi
 
 ---
 
-
 ## Features
 
 - **Card Grid & List Views with Smart Sidebar:** Browse your flows as color-coded gradient cards (with automatic contrast-aware text/icons) or switch to a detailed list view. Filter instantly using built-in smart views (**All Flows**, **Manual / CLI**, **Automations**, **Keyboard Shortcuts**, **Top Bar Menu**, **Files Quick Actions**, **Desktop Widget**) or organize rules into custom **Categories**.
 - **Visual Rule Editor (GTK4 / Libadwaita):** Create, reorder, test, and toggle automation rules with `AND` / `OR` trigger logic, custom card colors (via native GNOME `Gtk.ColorDialogButton`), symbolic icons, time/day schedules, and conditional validity gates (*Valid When*).
 - **Isolated Runs, Step Outputs & Variables (`{trigger}`, `{context}`, `{step:N}`, `{var:name}`):** Each flow execution runs in an isolated scope so concurrent triggers never collide. Pass data forward via `{context}`, always retain the initial trigger payload in `{trigger}`, reference any previous step's output directly via `{step:1}`, `{step:2}` (or the `{}` quick-insert picker in the UI), and use `{var:date}`, `{var:time}`, or custom variables.
 - **Sub-Flow Output Chaining & Loops:** Call another flow as a reusable function with **Control Another Flow (`Run Flow Now`)** — returning its final output back into `{context}` — or iterate over multi-line outputs and selected files with **Repeat Flow for Each Item (`for_each`)**.
-- **Top Bar, Nautilus & `grid-desktop` Integration:** Pin frequently used workflows directly to the **GNOME Top Bar** menu, trigger file-processing flows from the **Nautilus (Files) right-click context menu** (passing selected file paths as `{context}`), pin color-coded cards to the **[grid-desktop](https://github.com/pelach/grid-desktop)** G-Flow widget with live `Gio.FileMonitor` syncing, switch **[grid-desktop](https://github.com/pelach/grid-desktop)** layout profiles over D-Bus, or restrict flow execution to a specific active `grid-desktop` profile using **Valid When** conditions.
+- **GNOME Overview Search, Top Bar, Nautilus & `grid-desktop` Integration:** Search and trigger any saved rule directly from the **GNOME Shell Overview** (via native `org.gnome.Shell.SearchProvider2` D-Bus integration), pin frequently used workflows to the **GNOME Top Bar** menu, trigger file-processing flows from the **Nautilus (Files) right-click context menu** (passing selected file paths as `{context}`), pin color-coded cards to the **[grid-desktop](https://github.com/pelach/grid-desktop)** G-Flow widget with live `Gio.FileMonitor` syncing, switch **[grid-desktop](https://github.com/pelach/grid-desktop)** layout profiles over D-Bus, or restrict flow execution to a specific active `grid-desktop` profile using **Valid When** conditions.
 - **Modular Plugin Architecture:** Every trigger, action, and condition is a self-contained drop-in Python module under `g_flow/plugins/` with declarative UI `SCHEMA` definitions.
-- **Background Daemon (`systemd --user`):** Listens to D-Bus, GIO, UDisks2, Mutter IdleMonitor, GNOME Online Accounts, GSConnect, and GSettings events with minimal memory footprint (~15 MB).
+- **Background Daemon (`systemd --user`):** Listens to D-Bus, GIO, UDisks2, Mutter IdleMonitor, GNOME Online Accounts, GSConnect, and GSettings events with minimal memory footprint (~15–50 MB).
 - **Native Wayland Shell Bridge:** Includes a companion GNOME Shell extension (`g-flow-bridge@pelach.github.com`) exposing Wayland clipboard changes, active window focus events, external monitor hotplugging, window tiling/management, and the top bar quick-run menu over session D-Bus.
 - **CLI Control:** Trigger rules manually from scripts, terminal aliases, or custom shortcuts (`flow <rule-name>`).
+
 ---
 
 ## Built-in Triggers, Actions & Conditions
@@ -74,6 +75,7 @@ Actions pass data forward via `{context}`, keep the initial input in `{trigger}`
 1. **When / Integration:** `Global Shortcut` (e.g. `Alt+F3` after copying a screenshot) **and** **Show in Files Context Menu** (for right-clicking images or scanned PDFs in Nautilus)
 2. **Then 1 (`Files & Folders`):** `OCR Text Recognition` → *Auto (`{context}` files, fallback to Clipboard)* extracts text into `{context}`
 3. **Then 2 (`Text & Data`):** `Save {context} to File` → writes recognized text to `~/Documents/ocr.txt`
+
 ---
 
 ## Requirements
@@ -99,20 +101,20 @@ sudo apt install python3-gi gir1.2-gtk-4.0 gir1.2-adw-1 wireplumber bluez networ
 1. Clone the repository:
 
 ```bash
-git clone https://github.com/pelach/g-flow.git
+git clone [https://github.com/pelach/g-flow.git](https://github.com/pelach/g-flow.git)
 cd g-flow
 ```
 
-2. Run the installer:
+2. Run the installer as your regular user (do **not** run the whole script with `sudo`; it will prompt for `sudo` automatically when installing system-wide files into `/usr/share/g-flow`, `/usr/bin/flow`, `/usr/share/applications`, and `/usr/share/gnome-shell/search-providers`):
 
 ```bash
 ./install.sh
 ```
 
-*(For development, `./install.sh --dev` symlinks the repository directory instead of copying files.)*
+*(For development, `./install.sh --dev` symlinks the repository directory to `/usr/share/g-flow` instead of copying files.)*
 
-3. **Activate Wayland Shell Bridge (first install only):**
-Log out and log back in once so GNOME Shell registers `g-flow-bridge@pelach.github.com`, then ensure it is enabled:
+3. **Activate Wayland Shell Bridge & Overview Search (first install only):**
+Log out and log back in once so GNOME Shell registers `g-flow-bridge@pelach.github.com` and the system search provider, then ensure the extension is enabled:
 
 ```bash
 gnome-extensions enable g-flow-bridge@pelach.github.com
@@ -131,7 +133,8 @@ gnome-extensions enable g-flow-bridge@pelach.github.com
 ## Usage
 
 - **GUI:** Open **G-Flow** from your application grid or run `flow` in a terminal.
-- **Quick-Access Integrations:** Enable **Show in Top Bar Menu, Show in Files Context Menu,** or **Show in Desktop Widget** inside any flow's editor.
+- **GNOME Overview Search:** Press `Super` and start typing any rule's name to run it directly from GNOME Shell search results (can be toggled under **Settings → Search** or **Settings → Apps → G-Flow**).
+- **Quick-Access Integrations:** Enable **Show in Top Bar Menu**, **Show in Files Context Menu**, or **Show in Desktop Widget** inside any flow's editor.
 - **Run a rule via CLI / Shortcut:**
 
 ```bash
@@ -160,6 +163,7 @@ Create a `.py` file inside `g_flow/plugins/` defining:
   - **Conditions:** `check(params)` returning `bool`
 
 Restart the daemon (`systemctl --user restart g-flow-daemon.service`) to load new plugins automatically.
+
 ---
 
 ## Credits
@@ -171,3 +175,4 @@ Developed by [@pelach](https://github.com/pelach) with AI assistance from **Goog
 ## License
 
 See [LICENSE](LICENSE) for details.
+````
