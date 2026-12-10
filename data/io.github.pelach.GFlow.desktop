@@ -11,3 +11,4 @@ Categories=Utility;System;GTK;
 Keywords=automation;workflow;macro;shortcut;trigger;routine;
 StartupNotify=true
 StartupWMClass=io.github.pelach.GFlow
+X-GNOME-UsesNotifications=true

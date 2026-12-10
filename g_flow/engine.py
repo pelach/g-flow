@@ -191,13 +191,30 @@ class FlowEngine:
         elif atype == "notify":
             title = sub(p.get("title", "G-Flow"))
             body = sub(p.get("body", ""))
-            subprocess.Popen([
-                "notify-send",
-                "-a", "G-Flow",
-                "-i", "io.github.pelach.GFlow",
-                title,
-                body,
-            ])
+            bus = Gio.bus_get_sync(Gio.BusType.SESSION, None)
+            bus.call_sync(
+                "org.freedesktop.Notifications",
+                "/org/freedesktop/Notifications",
+                "org.freedesktop.Notifications",
+                "Notify",
+                GLib.Variant(
+                    "(susssasa{sv}i)",
+                    (
+                        "G-Flow",
+                        0,
+                        "io.github.pelach.GFlow",
+                        title,
+                        body,
+                        [],
+                        {"desktop-entry": GLib.Variant("s", "io.github.pelach.GFlow")},
+                        -1,
+                    ),
+                ),
+                None,
+                Gio.DBusCallFlags.NONE,
+                -1,
+                None,
+            )
 
         elif atype == "delay":
             sec = float(p.get("seconds", 1))
