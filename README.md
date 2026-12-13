@@ -39,8 +39,8 @@ Flow lets you build event-driven automation rules (*When → Then*) with conditi
 | **Schedule & Time** | Specific time & days schedule, Repeat interval, Session / daemon startup | — | Time window & active days restriction |
 | **Wait / Delay** | — | Pause execution for a configurable delay between actions | — |
 | **Files & Folders** | Directory watcher (added, modified, removed via GIO) | Open file/folder/URL, Move, copy, rename, trash, or delete files/folders, Batch resize/convert images (`JPG`/`PNG`/`WebP`) & merge PDFs, **OCR Text Recognition** (extract text from images, scanned PDFs, or Wayland clipboard via Tesseract with auto-detected languages & dark-mode inversion) | File or folder exists on disk |
-| **Web & HTTP** | New unread email in GNOME Online Accounts (Google XOAUTH2 & IMAP, filtered by sender/subject/account) | HTTP `GET`/`POST` webhook request, Download file directly to folder | — |
-| **Text & Data** | — | Set text/template, Save/load named variables (`{var:...}`), Regex extract, Find & replace, Split & pick item, Strip HTML tags, Trim/case, Save or append to file, Ask AI (OpenAI / Gemini / Ollama) | — |
+| **Web & HTTP** | New unread email in GNOME Online Accounts (Google XOAUTH2 & IMAP, filtered by sender/subject/account) | HTTP `GET`/`POST` webhook request, Download file directly to folder, **Get Weather Forecast** (Open-Meteo current & daily summary), **Google Calendar** (fetch today's events across calendars via GOA), **Google Tasks** (fetch open/due tasks or create new tasks via GOA) | — |
+| **Text & Data** | — | Set text/template (with `\n` support), Save/load named variables (`{var:...}`), Regex extract, Find & replace, Split & pick item, Strip HTML tags, Trim/case, Save (overwrite or only if missing) / append to file, Ask AI (OpenAI / Gemini / Ollama) | — |
 | **Interaction & Prompts** | — | Native Libadwaita text input box or option selection menu | — |
 | **Clipboard** | Text copied on Wayland (with optional Regex filter) | Strip tracking params (`utm_*`, `fbclid`, etc.) from URLs, Clear clipboard | — |
 | **Display & Appearance** | Color scheme changed, Wallpaper changed, External monitor connected / disconnected | Switch Light/Dark theme, Toggle Night Light, Set wallpaper, Switch **Grid-Desktop** layout profile, Take screenshot (passes saved path as `{context}`) | Desktop Dark/Light mode active, **Grid-Desktop** active profile matches |
@@ -76,6 +76,13 @@ Actions pass data forward via `{context}`, keep the initial input in `{trigger}`
 2. **Then 1 (`Files & Folders`):** `OCR Text Recognition` → *Auto (`{context}` files, fallback to Clipboard)* extracts text into `{context}`
 3. **Then 2 (`Text & Data`):** `Save {context} to File` → writes recognized text to `~/Documents/ocr.txt`
 
+### Example 4: Automated Morning Daily Note (Weather + Calendar + Tasks)
+1. **When:** `Schedule & Time` → Every morning at `06:30`
+2. **Then 1 (`Web & HTTP`):** `Get Weather Forecast` → fetches today's local forecast (`{step:1}`)
+3. **Then 2 (`Web & HTTP`):** `Google Calendar (Today)` → fetches today's scheduled events across selected calendars (`{step:2}`)
+4. **Then 3 (`Web & HTTP`):** `Google Tasks` → fetches open tasks as a Markdown checklist (`{step:3}`)
+5. **Then 4 (`Text & Data`):** `Set Text / Template` → builds the daily Markdown note using `{var:date}`, `{step:1}`, `{step:2}`, and `{step:3}`
+6. **Then 5 (`Text & Data`):** `Save {context} to File (Only If Not Exists)` → writes `~/Notes/{var:date}.md` without overwriting existing notes
 ---
 
 ## Requirements
@@ -84,7 +91,7 @@ Actions pass data forward via `{context}`, keep the initial input in `{trigger}`
 - **Core System Packages (installed automatically when using the `.deb` package):**
   - `python3`, `python3-gi`, `gir1.2-gtk-4.0`, `gir1.2-adw-1`
 - **Recommended / Optional Packages (for audio, Bluetooth/Wi-Fi, Wayland clipboard, Nautilus Quick Actions, Image/PDF tools, OCR, Webcam presence, and QR codes):**
-  - `wireplumber`, `bluez`, `network-manager`, `wl-clipboard`, `python3-nautilus`, `python3-pil`, `poppler-utils`, `tesseract-ocr` (plus language packs e.g. `tesseract-ocr-hun`), `python3-opencv`, `zbar-tools`, `qrencode`
+  - `gir1.2-goa-1.0`,`wireplumber`, `bluez`, `network-manager`, `wl-clipboard`, `python3-nautilus`, `python3-pil`, `poppler-utils`, `tesseract-ocr` (plus language packs e.g. `tesseract-ocr-hun`), `python3-opencv`, `zbar-tools`, `qrencode`
 
 ---
 
@@ -112,7 +119,7 @@ sudo apt remove g-flow
 1. Clone the repository:
 
 ```bash
-git clone [https://github.com/pelach/g-flow.git](https://github.com/pelach/g-flow.git)
+git clone https://github.com/pelach/g-flow.git
 cd g-flow
 ```
 
