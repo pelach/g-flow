@@ -21,9 +21,9 @@ Flow lets you build event-driven automation rules (*When → Then*) with conditi
 - **Card Grid & List Views with Smart Sidebar:** Browse your flows as color-coded gradient cards (with automatic contrast-aware text/icons) or switch to a detailed list view. Filter instantly using built-in smart views (**All Flows**, **Manual / CLI**, **Automations**, **Keyboard Shortcuts**, **Top Bar Menu**, **Files Quick Actions**, **Desktop Widget**) or organize rules into custom **Categories**.
 - **Visual Rule Editor (GTK4 / Libadwaita):** Create, reorder, test, and toggle automation rules with `AND` / `OR` trigger logic, custom card colors (via native GNOME `Gtk.ColorDialogButton`), symbolic icons, time/day schedules, and conditional validity gates (*Valid When*).
 - **Isolated Runs, Step Outputs & Variables (`{trigger}`, `{context}`, `{step:N}`, `{var:name}`):** Each flow execution runs in an isolated scope so concurrent triggers never collide. Pass data forward via `{context}`, always retain the initial trigger payload in `{trigger}`, reference any previous step's output directly via `{step:1}`, `{step:2}` (or the `{}` quick-insert picker in the UI), and use `{var:date}`, `{var:time}`, or custom variables.
-- **Sub-Flow Output Chaining & Loops:** Call another flow as a reusable function with **Control Another Flow (`Run Flow Now`)** — returning its final output back into `{context}` — or iterate over multi-line outputs and selected files with **Repeat Flow for Each Item (`for_each`)**.
+- **Conditional Branching, Stop Gates & Loops:** Call another flow as a reusable function with **Control Another Flow (`Run Flow Now`)** — supporting rich condition operators (`equals`, `contains`, `starts_with`, `regex`, `is_empty`, `>`, `<`) and `Stop after` / `Stop on fail` switches for clean `IF / ELSE` chains — halt execution mid-flow with **Condition Gate (`Stop Flow If...`)**, or iterate over multi-line outputs and selected files with **Repeat Flow for Each Item (`for_each`)**.
 - **GNOME Overview Search, Top Bar, Nautilus & `grid-desktop` Integration:** Search and trigger any saved rule directly from the **GNOME Shell Overview** (via native `org.gnome.Shell.SearchProvider2` D-Bus integration), pin frequently used workflows to the **GNOME Top Bar** menu, trigger file-processing flows from the **Nautilus (Files) right-click context menu** (passing selected file paths as `{context}`), pin color-coded cards to the **[grid-desktop](https://github.com/pelach/grid-desktop)** G-Flow widget with live `Gio.FileMonitor` syncing, switch **[grid-desktop](https://github.com/pelach/grid-desktop)** layout profiles over D-Bus, or restrict flow execution to a specific active `grid-desktop` profile using **Valid When** conditions.
-- **Modular Plugin Architecture:** Every trigger, action, and condition is a self-contained drop-in Python module under `g_flow/plugins/` with declarative UI `SCHEMA` definitions.
+- **Modular Plugin Architecture:** Every trigger, action, and condition is a self-contained drop-in Python module under `g_flow/plugins/` with declarative UI `SCHEMA` definitions (including conditional field visibility and dynamic labels).
 - **Background Daemon (`systemd --user`):** Listens to D-Bus, GIO, UDisks2, Mutter IdleMonitor, GNOME Online Accounts, GSConnect, and GSettings events with minimal memory footprint (~15–50 MB).
 - **Native Wayland Shell Bridge:** Includes a companion GNOME Shell extension (`g-flow-bridge@pelach.github.com`) exposing Wayland clipboard changes, active window focus events, external monitor hotplugging, window tiling/management, and the top bar quick-run menu over session D-Bus.
 - **CLI Control:** Trigger rules manually from scripts, terminal aliases, or custom shortcuts (`flow <rule-name>`).
@@ -40,18 +40,18 @@ Flow lets you build event-driven automation rules (*When → Then*) with conditi
 | **Wait / Delay** | — | Pause execution for a configurable delay between actions | — |
 | **Files & Folders** | Directory watcher (added, modified, removed via GIO) | Open file/folder/URL, Move, copy, rename, trash, or delete files/folders, Batch resize/convert images (`JPG`/`PNG`/`WebP`) & merge PDFs, **OCR Text Recognition** (extract text from images, scanned PDFs, or Wayland clipboard via Tesseract with auto-detected languages & dark-mode inversion) | File or folder exists on disk |
 | **Web & HTTP** | New unread email in GNOME Online Accounts (Google XOAUTH2 & IMAP, filtered by sender/subject/account) | HTTP `GET`/`POST` webhook request, Download file directly to folder, **Get Weather Forecast** (Open-Meteo current & daily summary), **Google Calendar** (fetch today's events across calendars via GOA), **Google Tasks** (fetch open/due tasks or create new tasks via GOA) | — |
-| **Text & Data** | — | Set text/template (with `\n` support), Save/load named variables (`{var:...}`), Regex extract, Find & replace, Split & pick item, Strip HTML tags, Trim/case, Save (overwrite or only if missing) / append to file, Ask AI (OpenAI / Gemini / Ollama) | — |
+| **Text & Data** | — | Set text/template (with `\n` support), Save/load named variables (`{var:...}`), **Extract JSON Value** (dot/index path), Regex extract, **Extract URL Component** (`host`/`path`/`query` param), Find & replace, Split & pick item, **Filter Lines**, **Count** (lines/words/chars), Strip HTML tags, Trim/case, **URL Encode** & **Base64** encode/decode, Save (overwrite or only if missing) / append to file, Ask AI (OpenAI / Gemini / Ollama) | — |
 | **Interaction & Prompts** | — | Native Libadwaita text input box or option selection menu | — |
 | **Clipboard** | Text copied on Wayland (with optional Regex filter) | Strip tracking params (`utm_*`, `fbclid`, etc.) from URLs, Clear clipboard | — |
 | **Display & Appearance** | Color scheme changed, Wallpaper changed, External monitor connected / disconnected | Switch Light/Dark theme, Toggle Night Light, Set wallpaper, Switch **Grid-Desktop** layout profile, Take screenshot (passes saved path as `{context}`) | Desktop Dark/Light mode active, **Grid-Desktop** active profile matches |
 | **Audio & Media** | Wired headphones plugged / unplugged | Set volume / mute (`wpctl`), Switch audio output sink, Media playback control, Play alert sound | — |
 | **Network & Connectivity** | Airplane mode, Bluetooth device connect/disconnect, Wi-Fi connect/disconnect | Toggle Bluetooth power / connect device, Toggle Wi-Fi / connect network | — |
-| **System & Notify** | **Grid-Desktop** layout profile changed (passes active profile name as `{context}`), **GSConnect (Phone)** device connected/disconnected, battery charging/low, or mobile network changed (passes `<Device>: <event>` as `{context}`) | Send desktop notification, Run shell command, Toggle Do Not Disturb, Switch power profile, Lock screen / Suspend / Log out | — |
+| **System & Notify** | **Grid-Desktop** layout profile changed (passes active profile name as `{context}`), **GSConnect (Phone)** device connected/disconnected, battery charging/low, or mobile network changed (passes `<Device>: <event>` as `{context}`) | Send desktop notification, **Show Result Dialog** (scrollable Libadwaita viewer with Copy & Save buttons and monospace mode), Run shell command, Toggle Do Not Disturb, Switch power profile, Lock screen / Suspend / Log out | — |
 | **Hardware & D-Bus** | Storage drive mounted (`UDisks2`) | — | — |
 | **Hardware & Sensors** | **Camera Presence (Face & Motion)** via OpenCV face detection, motion & input activity (passes `'present'` or `'away'` as `{context}`) | — | — |
 | **Power** | AC charging / Battery discharging | — | — |
 | **User Idle** | Session inactivity timeout (`Mutter.IdleMonitor`) | — | — |
-| **Other Flows** | Chained after another flow finishes | Run (returns sub-flow `{context}`), enable, disable, or toggle another flow, Repeat flow for each line/item (`for_each`) | Another flow is enabled |
+| **Other Flows** | Chained after another flow finishes | Run (returns sub-flow `{context}`), enable, disable, or toggle another flow (with `equals` / `contains` / `regex` / `is_empty` / `>` / `<` conditions and stop gates), **Condition Gate (`Stop Flow If...`)**, Repeat flow for each line/item (`for_each`) | Another flow is enabled |
 
 ---
 
@@ -144,10 +144,10 @@ gnome-extensions enable g-flow-bridge@pelach.github.com
 ### Building the `.deb` Package from Source
 
 ```bash
-./build-deb.sh 1.0.0
+./build-deb.sh 1.3.0
 ```
 
-The resulting package is written to `build/g-flow_1.0.0_all.deb`.
+The resulting package is written to `build/g-flow_1.3.0_all.deb`.
 
 ---
 
