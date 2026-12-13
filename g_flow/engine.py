@@ -12,6 +12,46 @@ from .plugins import get_plugin
 _STEP_RE = re.compile(r"\{step:([a-zA-Z0-9_-]+)\}")
 _VAR_RE = re.compile(r"\{var:([a-zA-Z0-9_-]+)\}")
 
+def eval_text_condition(subject: str, op: str, target: str) -> bool:
+    """Közös szöveges / numerikus / regex feltétel-kiértékelő elágazásokhoz és őrkapukhoz."""
+    if not op or op == "always":
+        return True
+
+    s = str(subject or "")
+    t = str(target or "")
+    s_clean = s.strip()
+    t_clean = t.strip()
+
+    if op == "is_empty":
+        return s_clean == ""
+    if op == "not_empty":
+        return s_clean != ""
+    if op == "equals":
+        return s_clean.lower() == t_clean.lower()
+    if op == "not_equals":
+        return s_clean.lower() != t_clean.lower()
+    if op == "contains":
+        return t_clean.lower() in s.lower()
+    if op == "not_contains":
+        return t_clean.lower() not in s.lower()
+    if op == "starts_with":
+        return s_clean.lower().startswith(t_clean.lower())
+    if op == "ends_with":
+        return s_clean.lower().endswith(t_clean.lower())
+    if op == "regex":
+        try:
+            return bool(re.search(t, s))
+        except re.error:
+            return False
+    if op in ("gt", "lt"):
+        try:
+            num_s = float(re.sub(r"[^\d.\-+]", "", s_clean.replace(",", ".")))
+            num_t = float(re.sub(r"[^\d.\-+]", "", t_clean.replace(",", ".")))
+            return (num_s > num_t) if op == "gt" else (num_s < num_t)
+        except ValueError:
+            return False
+
+    return True
 
 class FlowEngine:
     def __init__(self, on_flows_changed=None):
@@ -225,9 +265,53 @@ class FlowEngine:
             if cmd:
                 subprocess.Popen(cmd, shell=True)
 
+        elif atype == "flow_guard":
+            subject = sub(p.get("subject", "{context}"))
+            op = p.get("match_op", "is_empty")
+            target_val = sub(p.get("match_value", ""))
+            matched = eval_text_condition(subject, op, target_val)
+
+            if matched:
+                err_msg = sub(p.get("error_message", "")).strip()
+                if err_msg:
+                    bus = Gio.bus_get_sync(Gio.BusType.SESSION, None)
+                    bus.call_sync(
+                        "org.freedesktop.Notifications",
+                        "/org/freedesktop/Notifications",
+                        "org.freedesktop.Notifications",
+                        "Notify",
+                        GLib.Variant(
+                            "(susssasa{sv}i)",
+                            (
+                                "G-Flow",
+                                0,
+                                "dialog-warning-symbolic",
+                                "Flow Stopped",
+                                err_msg,
+                                [],
+                                {"desktop-entry": GLib.Variant("s", "io.github.pelach.gflow")},
+                                -1,
+                            ),
+                        ),
+                        None,
+                        Gio.DBusCallFlags.NONE,
+                        -1,
+                        None,
+                    )
+                return {"abort": True}
+            return None
+
         elif atype == "toggle_flow":
             match_ctx = sub(p.get("match_context", "")).strip()
-            if match_ctx and context.strip().lower() != match_ctx.lower():
+            # Visszafelé kompatibilitás: ha régi szabályban csak match_context van, az 'equals'
+            match_op = p.get("match_op") or ("equals" if match_ctx else "always")
+            stop_after = bool(p.get("stop_after", False))
+            stop_on_mismatch = bool(p.get("stop_on_mismatch", False))
+
+            cond_ok = eval_text_condition(context, match_op, match_ctx)
+            if not cond_ok:
+                if stop_on_mismatch:
+                    return {"abort": True}
                 return None
 
             raw_target = sub(p.get("flow_id", "")).strip()
@@ -235,6 +319,8 @@ class FlowEngine:
             mode = p.get("state", "run")  # 'run', 'enable', 'disable', 'toggle'
             flows = load_flows()
             changed = False
+            out_dict: dict = {}
+
             for f in flows:
                 if (
                     f.id == raw_target
@@ -251,8 +337,10 @@ class FlowEngine:
                             _out_context=sub_out,
                         )
                         if ok and sub_out:
-                            return {"context": sub_out[-1]}
-                        return None
+                            out_dict["context"] = sub_out[-1]
+                        if stop_after:
+                            out_dict["abort"] = True
+                        return out_dict or None
                     elif mode == "enable":
                         f.enabled = True
                     elif mode == "disable":
@@ -260,10 +348,13 @@ class FlowEngine:
                     elif mode == "toggle":
                         f.enabled = not f.enabled
                     changed = True
+
             if changed:
                 save_flows(flows)
                 if self.on_flows_changed:
                     self.on_flows_changed()
+            if stop_after:
+                return {"abort": True}
 
         elif atype == "for_each":
             target_id = p.get("flow_id", "").strip()

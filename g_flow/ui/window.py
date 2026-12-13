@@ -37,6 +37,19 @@ PRESET_ICONS = [
     "applications-development-symbolic",
 ]
 
+OP_SHORT = {
+            "equals": "==",
+            "not_equals": "!=",
+            "contains": "contains",
+            "not_contains": "!contains",
+            "starts_with": "starts",
+            "ends_with": "ends",
+            "regex": "~=",
+            "is_empty": "empty",
+            "not_empty": "not empty",
+            "gt": ">",
+            "lt": "<",
+        }
 
 def notify_daemon_reload():
     """Szól a háttérben futó daemonnak D-Bus-on, hogy töltse újra a szabályokat."""
@@ -427,9 +440,13 @@ class FlowEditorPage(Adw.NavigationPage):
 
         total = len(self.flow.actions)
         for idx, act in enumerate(self.flow.actions):
-            match_val = (act.params or {}).get("match_context", "").strip() if isinstance(act.params, dict) else ""
+            params = act.params if isinstance(act.params, dict) else {}
+            match_op = params.get("match_op", "")
+            match_val = params.get("match_context", "").strip()
+            if not match_op and match_val:
+                match_op = "equals"
 
-            # Ha feltételes elágazás van a lépésen, tisztítsuk meg a feliratot és tegyünk ki IF jelvényt
+            # Régi formátumú felirat tisztítása, ha még benne maradt volna
             clean_sub = act.subtitle
             if match_val and f" (if {{context}} == '{match_val}')" in clean_sub:
                 clean_sub = clean_sub.replace(f" (if {{context}} == '{match_val}')", "")
@@ -441,13 +458,16 @@ class FlowEditorPage(Adw.NavigationPage):
             row.set_activatable(True)
             row.connect("activated", lambda _, i=idx: self._edit_action(i))
 
-            if match_val:
+            has_branch = act.type == "toggle_flow" and match_op and match_op != "always"
+            if has_branch:
                 branch_icon = Gtk.Image.new_from_icon_name("format-indent-more-symbolic")
                 branch_icon.add_css_class("dim-label")
                 row.add_prefix(branch_icon)
 
+                op_txt = OP_SHORT.get(match_op, match_op)
+                badge_txt = f"IF {op_txt}" if match_op in ("is_empty", "not_empty") else f"IF {op_txt} '{match_val}'"
                 if_badge = Gtk.Label(
-                    label=f"IF '{match_val}'",
+                    label=badge_txt,
                     valign=Gtk.Align.CENTER,
                 )
                 if_badge.add_css_class("gflow-if-pill")

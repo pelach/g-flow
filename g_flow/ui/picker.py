@@ -460,7 +460,7 @@ class BlockPickerDialog(Adw.Window):
             title=GLib.markup_escape_text(label, -1),
             description=GLib.markup_escape_text(desc, -1),
         )
-
+        field_rows = {}
         readers = {}
         for field in schema:
             key = field["key"]
@@ -474,6 +474,7 @@ class BlockPickerDialog(Adw.Window):
                 row.set_text(str(current_val or ""))
                 self._attach_var_inserter(row)
                 group.add(row)
+                field_rows[key] = row
                 readers[key] = lambda r=row: r.get_text().strip()
 
             elif ftype == "int":
@@ -481,6 +482,7 @@ class BlockPickerDialog(Adw.Window):
                 row.set_title(ftitle)
                 row.set_value(float(current_val if current_val is not None else 0))
                 group.add(row)
+                field_rows[key] = row
                 readers[key] = lambda r=row: int(r.get_value())
 
             elif ftype == "float":
@@ -488,11 +490,13 @@ class BlockPickerDialog(Adw.Window):
                 row.set_title(ftitle)
                 row.set_value(float(current_val if current_val is not None else 0.0))
                 group.add(row)
+                field_rows[key] = row
                 readers[key] = lambda r=row: float(r.get_value())
 
             elif ftype == "bool":
                 row = Adw.SwitchRow(title=ftitle, active=bool(current_val))
                 group.add(row)
+                field_rows[key] = row
                 readers[key] = lambda r=row: bool(r.get_active())
 
             elif ftype == "choice":
@@ -522,6 +526,7 @@ class BlockPickerDialog(Adw.Window):
                 row.set_list_factory(factory)
 
                 group.add(row)
+                field_rows[key] = row
                 readers[key] = lambda r=row, keys=opt_keys: keys[r.get_selected()] if keys else ""
 
             elif ftype == "app_picker":
@@ -655,6 +660,33 @@ class BlockPickerDialog(Adw.Window):
                 readers["path"] = lambda r=frow: r._selected_path
                 readers["events"] = lambda c=chks: [k for k, sw in c.items() if sw.get_active()] or ["added"]
 
+        for field in schema:
+            key = field["key"]
+            row = field_rows.get(key)
+            if not row:
+                continue
+
+            vis_rule = field.get("visible_when")  # pl. ("operation", ["replace", "split_pick"])
+            title_map = field.get("dynamic_titles")  # pl. ("operation", {"json_get": "JSON Path", ...})
+
+            if vis_rule or title_map:
+                ctrl_key = (vis_rule or title_map)[0]
+
+                def _update_field(*_, f_row=row, v_rule=vis_rule, t_map=title_map, base_title=field.get("title", key)):
+                    cur_val = readers[ctrl_key]() if ctrl_key in readers else None
+                    if v_rule:
+                        f_row.set_visible(cur_val in v_rule[1])
+                    if t_map:
+                        new_t = t_map[1].get(cur_val, base_title)
+                        f_row.set_title(GLib.markup_escape_text(new_t, -1))
+
+                # Ha a vezérlő mező ComboRow, kössük rá a notify::selected jelre
+                ctrl_widget = field_rows.get(ctrl_key)
+                if isinstance(ctrl_widget, Adw.ComboRow):
+                    ctrl_widget.connect("notify::selected", _update_field)
+                _update_field()
+
+
         page.add(group)
 
         btn_group = Adw.PreferencesGroup()
@@ -760,104 +792,337 @@ class BlockPickerDialog(Adw.Window):
 
     def _build_flow_action(self) -> Gtk.Widget:
         page, group = self._wrap_page(
-            "Control Another Flow",
-            "Enable, disable, toggle, or execute another saved flow (returns sub-flow output on Run).",
+            "Flow Control & Branching",
+            "Run or toggle other flows conditionally, loop over items, or stop execution on a condition.",
         )
-        ep = self._edit_params("toggle_flow")
-        mode_row = Adw.ComboRow(title="Operation")
-        mode_row.set_model(Gtk.StringList.new(["Run Flow Now", "Enable Flow", "Disable Flow", "Toggle Flow"]))
-        mode_keys, mode_labels = ["run", "enable", "disable", "toggle"], ["Run", "Enable", "Disable", "Toggle"]
-        if ep and ep.get("state") in mode_keys:
-            mode_row.set_selected(mode_keys.index(ep["state"]))
-        group.add(mode_row)
 
-        cond_entry = Adw.EntryRow(title="Only If Previous Output Equals (optional, e.g. Munka)")
-        if ep:
-            cond_entry.set_text(ep.get("match_context", ""))
-        self._attach_var_inserter(cond_entry)
-        group.add(cond_entry)
+        items = [
+            (
+                "toggle_flow",
+                "Control Another Flow",
+                "Run, enable, disable, or toggle a saved flow with optional IF condition and stop gate",
+                self._build_toggle_flow_form,
+            ),
+            (
+                "for_each",
+                "Repeat Flow for Each Item",
+                "Split {context} by a separator and run a flow once for every item",
+                self._build_for_each_form,
+            ),
+            (
+                "flow_guard",
+                "Condition Gate (Stop Flow If...)",
+                "Stop the current flow immediately if a condition is met (e.g. empty input or error)",
+                self._build_flow_guard_form,
+            ),
+        ]
 
-        def _sub(name: str, m: str) -> str:
-            return f"{name} (if {{context}} == '{m}')" if m else name
-
-        dyn_row = Adw.ActionRow(
-            title="Flow Matching {context} Name",
-            subtitle="Runs the flow whose name or slug matches {context}",
-        )
-        dyn_row.set_activatable(True)
-        dyn_row.add_suffix(Gtk.Image.new_from_icon_name("go-next-symbolic"))
-        dyn_row.connect("activated", lambda _: self._finish(Block(
-            category="flow",
-            type="toggle_flow",
-            label=f"{mode_labels[mode_row.get_selected()]} Flow ({{context}})",
-            subtitle=_sub("{context}", cond_entry.get_text().strip()),
-            params={
-                "flow_id": "{context}",
-                "state": mode_keys[mode_row.get_selected()],
-                "match_context": cond_entry.get_text().strip(),
-            },
-        )))
-        group.add(dyn_row)
-
-        saved_flows = load_flows()
-
-        for f in saved_flows:
+        for btype, title, subtitle, builder in items:
+            self._plugin_builders[btype] = (title, builder)
             row = Adw.ActionRow(
-                title=GLib.markup_escape_text(f.name, -1),
-                subtitle=f"CLI: flow {f.slug}",
+                title=GLib.markup_escape_text(title, -1),
+                subtitle=GLib.markup_escape_text(subtitle, -1),
             )
-            if ep and ep.get("flow_id") == f.id:
-                row.add_suffix(Gtk.Image.new_from_icon_name("object-select-symbolic"))
             row.set_activatable(True)
             row.add_suffix(Gtk.Image.new_from_icon_name("go-next-symbolic"))
-            row.connect("activated", lambda _, target=f: self._finish(Block(
-                category="flow",
-                type="toggle_flow",
-                label=f"{mode_labels[mode_row.get_selected()]} Flow",
-                subtitle=_sub(target.name, cond_entry.get_text().strip()),
-                params={
-                    "flow_id": target.id,
-                    "state": mode_keys[mode_row.get_selected()],
-                    "match_context": cond_entry.get_text().strip(),
-                },
-            )))
+            row.connect("activated", lambda _r, t=title, b=builder: self._push_config_page(t, b()))
             group.add(row)
 
-        ep_each = self._edit_params("for_each")
-        each_group = Adw.PreferencesGroup(
-            title="Repeat Flow for Each Item",
-            description="Split {context} and run the selected flow once per item (e.g. multiple selected files).",
+        return page
+
+    def _make_flow_combo(self, selected_id: str | None, include_dynamic: bool = False) -> tuple[Adw.ComboRow, list[str], list[str]]:
+        """Kereshető legördülő lista a mentett flow-kból."""
+        saved_flows = load_flows()
+        keys: list[str] = []
+        labels: list[str] = []
+
+        if include_dynamic:
+            keys.append("{context}")
+            labels.append("— Flow Matching {context} Name —")
+
+        for f in saved_flows:
+            keys.append(f.id)
+            labels.append(f"{f.name}  (flow {f.slug})")
+
+        if selected_id and selected_id not in keys:
+            keys.append(selected_id)
+            labels.append(f"{selected_id} (missing)")
+
+        combo = Adw.ComboRow(title="Target Flow")
+        combo.set_enable_search(True)
+        combo.set_expression(Gtk.PropertyExpression.new(Gtk.StringObject, None, "string"))
+        combo.set_model(Gtk.StringList.new(labels))
+
+        if selected_id in keys:
+            combo.set_selected(keys.index(selected_id))
+        elif keys:
+            combo.set_selected(0)
+
+        return combo, keys, labels
+
+    def _build_toggle_flow_form(self) -> Gtk.Widget:
+        ep = self._edit_params("toggle_flow")
+        page = Adw.PreferencesPage()
+
+        # 1. Cél és művelet
+        target_group = Adw.PreferencesGroup(
+            title="Control Another Flow",
+            description="Choose which saved flow to run or change state on.",
         )
 
+        mode_row = Adw.ComboRow(title="Operation")
+        mode_row.set_model(Gtk.StringList.new(["Run Flow Now", "Enable Flow", "Disable Flow", "Toggle Flow"]))
+        mode_keys = ["run", "enable", "disable", "toggle"]
+        mode_labels = ["Run", "Enable", "Disable", "Toggle"]
+        if ep and ep.get("state") in mode_keys:
+            mode_row.set_selected(mode_keys.index(ep["state"]))
+        target_group.add(mode_row)
+
+        saved_map = {f.id: f.name for f in load_flows()}
+        flow_combo, flow_keys, _ = self._make_flow_combo(
+            ep.get("flow_id") if ep else None,
+            include_dynamic=True,
+        )
+        target_group.add(flow_combo)
+        page.add(target_group)
+
+        # 2. Feltételes elágazás (IF)
+        cond_group = Adw.PreferencesGroup(
+            title="Conditional Execution (Optional)",
+            description="Only execute if {context} satisfies the condition below.",
+        )
+
+        op_defs = [
+            ("always", "Always Run (No Condition)"),
+            ("equals", "Equals (==)"),
+            ("not_equals", "Not Equals (!=)"),
+            ("contains", "Contains"),
+            ("not_contains", "Does Not Contain"),
+            ("starts_with", "Starts With"),
+            ("ends_with", "Ends With"),
+            ("regex", "Matches Regex"),
+            ("is_empty", "Is Empty"),
+            ("not_empty", "Is Not Empty"),
+            ("gt", "Greater Than (>)"),
+            ("lt", "Less Than (<)"),
+        ]
+        op_keys = [o[0] for o in op_defs]
+        op_labels = [o[1] for o in op_defs]
+
+        init_op = "always"
+        if ep:
+            init_op = ep.get("match_op") or ("equals" if ep.get("match_context") else "always")
+
+        op_row = Adw.ComboRow(title="Condition on {context}")
+        op_row.set_model(Gtk.StringList.new(op_labels))
+        if init_op in op_keys:
+            op_row.set_selected(op_keys.index(init_op))
+        cond_group.add(op_row)
+
+        val_entry = Adw.EntryRow(title="Expected Value")
+        if ep:
+            val_entry.set_text(ep.get("match_context", ""))
+        self._attach_var_inserter(val_entry)
+        cond_group.add(val_entry)
+
+        def _sync_val_visibility(*_):
+            cur_op = op_keys[op_row.get_selected()]
+            val_entry.set_visible(cur_op not in ("always", "is_empty", "not_empty"))
+
+        op_row.connect("notify::selected", _sync_val_visibility)
+        _sync_val_visibility()
+        page.add(cond_group)
+
+        # 3. Megállás kapcsolók
+        stop_group = Adw.PreferencesGroup(title="Flow Control")
+        stop_after_sw = Adw.SwitchRow(
+            title="Stop Current Flow After Running",
+            subtitle="Halt remaining steps once this branch runs (useful for IF / ELSE chains)",
+            active=bool(ep.get("stop_after", False)) if ep else False,
+        )
+        stop_group.add(stop_after_sw)
+
+        stop_mismatch_sw = Adw.SwitchRow(
+            title="Stop Current Flow If Condition Fails",
+            subtitle="Abort this flow if the condition above is not met",
+            active=bool(ep.get("stop_on_mismatch", False)) if ep else False,
+        )
+        stop_group.add(stop_mismatch_sw)
+        page.add(stop_group)
+
+        # Mentés gomb
+        btn_group = Adw.PreferencesGroup()
+        save_btn = Gtk.Button(label="Save Changes" if ep else "Add Flow Action")
+        save_btn.add_css_class("suggested-action")
+        save_btn.add_css_class("pill")
+
+        def _on_submit(_):
+            if not flow_keys:
+                return
+            fid = flow_keys[flow_combo.get_selected()]
+            m_idx = mode_row.get_selected()
+            op_val = op_keys[op_row.get_selected()]
+            match_val = val_entry.get_text().strip() if op_val not in ("always", "is_empty", "not_empty") else ""
+            stop_after = bool(stop_after_sw.get_active())
+            stop_mismatch = bool(stop_mismatch_sw.get_active())
+
+            fname = "{context}" if fid == "{context}" else saved_map.get(fid, fid)
+            sub = fname
+            if stop_after:
+                sub += " · Stop after"
+
+            self._finish(Block(
+                category="flow",
+                type="toggle_flow",
+                label=f"{mode_labels[m_idx]} Flow",
+                subtitle=sub,
+                params={
+                    "flow_id": fid,
+                    "state": mode_keys[m_idx],
+                    "match_op": op_val,
+                    "match_context": match_val,
+                    "stop_after": stop_after,
+                    "stop_on_mismatch": stop_mismatch,
+                },
+            ))
+
+        save_btn.connect("clicked", _on_submit)
+        btn_group.add(save_btn)
+        page.add(btn_group)
+        return page
+
+    def _build_for_each_form(self) -> Gtk.Widget:
+        ep = self._edit_params("for_each")
+        page = Adw.PreferencesPage()
+        group = Adw.PreferencesGroup(
+            title="Repeat Flow for Each Item",
+            description="Split {context} and execute the target flow once for every non-empty item.",
+        )
+
+        saved_map = {f.id: f.name for f in load_flows()}
+        flow_combo, flow_keys, _ = self._make_flow_combo(
+            ep.get("flow_id") if ep else None,
+            include_dynamic=False,
+        )
+        group.add(flow_combo)
+
         sep_entry = Adw.EntryRow(title="Item Separator (default: \\n for lines)")
-        sep_entry.set_text(ep_each.get("separator", "\\n") if ep_each else "\\n")
-        each_group.add(sep_entry)
+        sep_entry.set_text(ep.get("separator", "\\n") if ep else "\\n")
+        group.add(sep_entry)
+        page.add(group)
 
-        if not saved_flows:
-            each_group.add(Adw.ActionRow(title="No saved flows available yet"))
-        else:
-            for f in saved_flows:
-                row = Adw.ActionRow(
-                    title=GLib.markup_escape_text(f.name, -1),
-                    subtitle=f"CLI: flow {f.slug}",
-                )
-                if ep_each and ep_each.get("flow_id") == f.id:
-                    row.add_suffix(Gtk.Image.new_from_icon_name("object-select-symbolic"))
-                row.set_activatable(True)
-                row.add_suffix(Gtk.Image.new_from_icon_name("go-next-symbolic"))
-                row.connect("activated", lambda _, target=f: self._finish(Block(
-                    category="flow",
-                    type="for_each",
-                    label="For Each Item → Run Flow",
-                    subtitle=f"{target.name} (sep: '{sep_entry.get_text() or '\\n'}')",
-                    params={
-                        "flow_id": target.id,
-                        "separator": sep_entry.get_text() or "\\n",
-                    },
-                )))
-                each_group.add(row)
+        btn_group = Adw.PreferencesGroup()
+        save_btn = Gtk.Button(label="Save Changes" if ep else "Add Loop Action")
+        save_btn.add_css_class("suggested-action")
+        save_btn.add_css_class("pill")
 
-        page.add(each_group)
+        def _on_submit(_):
+            if not flow_keys:
+                return
+            fid = flow_keys[flow_combo.get_selected()]
+            sep = sep_entry.get_text() or "\\n"
+            fname = saved_map.get(fid, fid)
+            self._finish(Block(
+                category="flow",
+                type="for_each",
+                label="For Each Item → Run Flow",
+                subtitle=f"{fname} (sep: '{sep}')",
+                params={"flow_id": fid, "separator": sep},
+            ))
+
+        save_btn.connect("clicked", _on_submit)
+        btn_group.add(save_btn)
+        page.add(btn_group)
+        return page
+
+    def _build_flow_guard_form(self) -> Gtk.Widget:
+        ep = self._edit_params("flow_guard")
+        page = Adw.PreferencesPage()
+        group = Adw.PreferencesGroup(
+            title="Condition Gate (Stop Flow If...)",
+            description="Stop the current flow immediately when the condition matches.",
+        )
+
+        subj_entry = Adw.EntryRow(title="Value to Check")
+        subj_entry.set_text(ep.get("subject", "{context}") if ep else "{context}")
+        self._attach_var_inserter(subj_entry)
+        group.add(subj_entry)
+
+        op_defs = [
+            ("is_empty", "Is Empty"),
+            ("not_empty", "Is Not Empty"),
+            ("equals", "Equals (==)"),
+            ("not_equals", "Not Equals (!=)"),
+            ("contains", "Contains"),
+            ("not_contains", "Does Not Contain"),
+            ("starts_with", "Starts With"),
+            ("ends_with", "Ends With"),
+            ("regex", "Matches Regex"),
+            ("gt", "Greater Than (>)"),
+            ("lt", "Less Than (<)"),
+        ]
+        op_keys = [o[0] for o in op_defs]
+        op_labels = [o[1] for o in op_defs]
+
+        op_row = Adw.ComboRow(title="Stop Flow When")
+        op_row.set_model(Gtk.StringList.new(op_labels))
+        init_op = ep.get("match_op", "is_empty") if ep else "is_empty"
+        if init_op in op_keys:
+            op_row.set_selected(op_keys.index(init_op))
+        group.add(op_row)
+
+        val_entry = Adw.EntryRow(title="Comparison Value")
+        if ep:
+            val_entry.set_text(ep.get("match_value", ""))
+        self._attach_var_inserter(val_entry)
+        group.add(val_entry)
+
+        err_entry = Adw.EntryRow(title="Error Notification (leave empty to stop silently)")
+        if ep:
+            err_entry.set_text(ep.get("error_message", ""))
+        self._attach_var_inserter(err_entry)
+        group.add(err_entry)
+
+        def _sync_val_visibility(*_):
+            cur_op = op_keys[op_row.get_selected()]
+            val_entry.set_visible(cur_op not in ("is_empty", "not_empty"))
+
+        op_row.connect("notify::selected", _sync_val_visibility)
+        _sync_val_visibility()
+        page.add(group)
+
+        btn_group = Adw.PreferencesGroup()
+        save_btn = Gtk.Button(label="Save Changes" if ep else "Add Condition Gate")
+        save_btn.add_css_class("suggested-action")
+        save_btn.add_css_class("pill")
+
+        def _on_submit(_):
+            op_val = op_keys[op_row.get_selected()]
+            op_lbl = op_labels[op_row.get_selected()]
+            mval = val_entry.get_text().strip() if op_val not in ("is_empty", "not_empty") else ""
+            subj = subj_entry.get_text().strip() or "{context}"
+            err_msg = err_entry.get_text().strip()
+
+            sub = f"If {subj} {op_lbl}" + (f" '{mval}'" if mval else "")
+            if err_msg:
+                sub += " (notify)"
+
+            self._finish(Block(
+                category="flow",
+                type="flow_guard",
+                label="Stop Flow If...",
+                subtitle=sub,
+                params={
+                    "subject": subj,
+                    "match_op": op_val,
+                    "match_value": mval,
+                    "error_message": err_msg,
+                },
+            ))
+
+        save_btn.connect("clicked", _on_submit)
+        btn_group.add(save_btn)
+        page.add(btn_group)
         return page
 
     def _build_flow_condition(self) -> Gtk.Widget:
