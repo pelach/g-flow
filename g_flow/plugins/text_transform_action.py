@@ -18,7 +18,7 @@ SCHEMA = [
         "type": "choice",
         "title": "Operation",
         "options": [
-            ("set", "Set Text / Template"),
+            ("set", "Set Text / Template (supports \\n)"),
             ("regex", "Extract Match (Regex)"),
             ("replace", "Find & Replace"),
             ("split_pick", "Split Text & Pick Nth Item"),
@@ -26,7 +26,8 @@ SCHEMA = [
             ("trim", "Trim Whitespace"),
             ("upper", "Convert to UPPERCASE"),
             ("lower", "Convert to lowercase"),
-            ("save_file", "Save {context} to File"),
+            ("save_file", "Save {context} to File (Overwrite)"),
+            ("save_if_missing", "Save {context} to File (Only If Not Exists)"),
             ("append_file", "Append {context} to File"),
             ("set_var", "Save {context} to Variable"),
             ("get_var", "Load Variable into {context}"),
@@ -57,6 +58,7 @@ _OP_NAMES = {
     "upper": "Uppercase",
     "lower": "Lowercase",
     "save_file": "Save to File",
+    "save_if_missing": "Save (If New)",
     "append_file": "Append to File",
     "set_var": "Save Variable",
     "get_var": "Load Variable",
@@ -143,7 +145,7 @@ def run(params: dict, context: str = "") -> dict | bool:
             return {"context": a1}
         
         if op == "set":
-            return {"context": a1}
+            return {"context": a1.replace("\\n", "\n")}
 
         if op == "strip_html":
             return {"context": _strip_html(context)}
@@ -187,6 +189,17 @@ def run(params: dict, context: str = "") -> dict | bool:
             if not a1.strip():
                 return False
             target = Path(os.path.expanduser(a1.strip()))
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text(context, encoding="utf-8")
+            return True
+
+        if op == "save_if_missing":
+            if not a1.strip():
+                return False
+            target = Path(os.path.expanduser(a1.strip()))
+            if target.exists():
+                print(f"[G-Flow] File already exists, skipping creation: {target}")
+                return True
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_text(context, encoding="utf-8")
             return True

@@ -547,15 +547,6 @@ class FlowDaemon:
         self._schedule_next_minute_check()
         return False
 
-    def _register_search_provider(self, connection: Gio.DBusConnection):
-        node_info = Gio.DBusNodeInfo.new_for_xml(SEARCH_PROVIDER_XML)
-        connection.register_object(
-            "/io/github/pelach/GFlow/SearchProvider",
-            node_info.interfaces[0],
-            self._on_search_method_call,
-            None,
-            None,
-        )
 
     def _match_flows(self, terms: list[str], subset: list[str] | None = None) -> list[str]:
         q = [t.lower() for t in terms if t.strip()]

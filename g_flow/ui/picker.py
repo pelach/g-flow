@@ -160,12 +160,13 @@ class BlockPickerDialog(Adw.Window):
             if edit_block
             else {"trigger": "Add Trigger (When)", "action": "Add Action (Then)", "condition": "Add Condition (Valid When)"}
         )
+        
         self.set_title(titles.get(mode, "Configure Block"))
-        self.set_default_size(840, 620)
+        self.set_default_size(960, 640)
         self.set_modal(True)
 
         split = Gtk.Paned(orientation=Gtk.Orientation.HORIZONTAL)
-        split.set_position(220)
+        split.set_position(240)
         split.set_shrink_start_child(False)
         split.set_shrink_end_child(False)
 
@@ -181,7 +182,10 @@ class BlockPickerDialog(Adw.Window):
         self.cat_list.add_css_class("navigation-sidebar")
         self.cat_list.connect("row-selected", self._on_category_selected)
 
-        left_scroll = Gtk.ScrolledWindow(vexpand=True)
+        left_scroll = Gtk.ScrolledWindow(
+            vexpand=True,
+            hscrollbar_policy=Gtk.PolicyType.NEVER,
+        )
         left_scroll.set_child(self.cat_list)
         left_toolbar.set_content(left_scroll)
         split.set_start_child(left_toolbar)
@@ -497,10 +501,26 @@ class BlockPickerDialog(Adw.Window):
                     options.append((current_val, f"{current_val} (offline)"))
                 opt_keys = [o[0] for o in options]
                 opt_labels = [o[1] for o in options]
-                row = Adw.ComboRow(title=ftitle)
+
+                row = Adw.ComboRow(title=ftitle, use_subtitle=True)
                 row.set_model(Gtk.StringList.new(opt_labels))
                 if current_val in opt_keys:
                     row.set_selected(opt_keys.index(current_val))
+
+                # A lenyíló lista elemei ne vágják le a szöveget (...)
+                factory = Gtk.SignalListItemFactory()
+                factory.connect(
+                    "setup",
+                    lambda _f, item: item.set_child(
+                        Gtk.Label(xalign=0, margin_start=6, margin_end=6, margin_top=4, margin_bottom=4)
+                    ),
+                )
+                factory.connect(
+                    "bind",
+                    lambda _f, item: item.get_child().set_text(item.get_item().get_string()),
+                )
+                row.set_list_factory(factory)
+
                 group.add(row)
                 readers[key] = lambda r=row, keys=opt_keys: keys[r.get_selected()] if keys else ""
 
