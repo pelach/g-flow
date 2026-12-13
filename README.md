@@ -25,7 +25,7 @@ Flow lets you build event-driven automation rules (*When → Then*) with conditi
 - **GNOME Overview Search, Top Bar, Nautilus & `grid-desktop` Integration:** Search and trigger any saved rule directly from the **GNOME Shell Overview** (via native `org.gnome.Shell.SearchProvider2` D-Bus integration), pin frequently used workflows to the **GNOME Top Bar** menu, trigger file-processing flows from the **Nautilus (Files) right-click context menu** (passing selected file paths as `{context}`), pin color-coded cards to the **[grid-desktop](https://github.com/pelach/grid-desktop)** G-Flow widget with live `Gio.FileMonitor` syncing, switch **[grid-desktop](https://github.com/pelach/grid-desktop)** layout profiles over D-Bus, or restrict flow execution to a specific active `grid-desktop` profile using **Valid When** conditions.
 - **Modular Plugin Architecture:** Every trigger, action, and condition is a self-contained drop-in Python module under `g_flow/plugins/` with declarative UI `SCHEMA` definitions (including conditional field visibility and dynamic labels).
 - **Background Daemon (`systemd --user`):** Listens to D-Bus, GIO, UDisks2, Mutter IdleMonitor, GNOME Online Accounts, GSConnect, and GSettings events with minimal memory footprint (~15–50 MB).
-- **Native Wayland Shell Bridge:** Includes a companion GNOME Shell extension (`g-flow-bridge@pelach.github.com`) exposing Wayland clipboard changes, active window focus events, external monitor hotplugging, window tiling/management, and the top bar quick-run menu over session D-Bus.
+- **Native Wayland Shell Bridge:** Includes a companion GNOME Shell extension (`g-flow-bridge@pelach.github.com`) exposing focus-preserving Wayland Primary/Clipboard selection reads, clipboard change events, active window focus events, external monitor hotplugging, window tiling/management, and the top bar quick-run menu over session D-Bus.
 - **CLI Control:** Trigger rules manually from scripts, terminal aliases, or custom shortcuts (`flow <rule-name>`).
 
 ---
@@ -42,9 +42,9 @@ Flow lets you build event-driven automation rules (*When → Then*) with conditi
 | **Web & HTTP** | New unread email in GNOME Online Accounts (Google XOAUTH2 & IMAP, filtered by sender/subject/account) | HTTP `GET`/`POST` webhook request, Download file directly to folder, **Get Weather Forecast** (Open-Meteo current & daily summary), **Google Calendar** (fetch today's events across calendars via GOA), **Google Tasks** (fetch open/due tasks or create new tasks via GOA) | — |
 | **Text & Data** | — | Set text/template (with `\n` support), Save/load named variables (`{var:...}`), **Extract JSON Value** (dot/index path), Regex extract, **Extract URL Component** (`host`/`path`/`query` param), Find & replace, Split & pick item, **Filter Lines**, **Count** (lines/words/chars), Strip HTML tags, Trim/case, **URL Encode** & **Base64** encode/decode, Save (overwrite or only if missing) / append to file, Ask AI (OpenAI / Gemini / Ollama) | — |
 | **Interaction & Prompts** | — | Native Libadwaita text input box or option selection menu | — |
-| **Clipboard** | Text copied on Wayland (with optional Regex filter) | Strip tracking params (`utm_*`, `fbclid`, etc.) from URLs, Clear clipboard | — |
+| **Clipboard** | Text copied on Wayland (with optional Regex filter) | **Get Selected Text (Primary Selection)** & Get Clipboard Text (focus-preserving via Shell Bridge), Strip tracking params (`utm_*`, `fbclid`, etc.) from URLs, Clear clipboard | — |
 | **Display & Appearance** | Color scheme changed, Wallpaper changed, External monitor connected / disconnected | Switch Light/Dark theme, Toggle Night Light, Set wallpaper, Switch **Grid-Desktop** layout profile, Take screenshot (passes saved path as `{context}`) | Desktop Dark/Light mode active, **Grid-Desktop** active profile matches |
-| **Audio & Media** | Wired headphones plugged / unplugged | Set volume / mute (`wpctl`), Switch audio output sink, Media playback control, Play alert sound | — |
+| **Audio & Media** | Wired headphones plugged / unplugged | Set volume / mute (`wpctl`), Switch audio output sink, Media playback control, Play alert sound, **Speak Text (`piper-tts`)** (local offline text-to-speech with Markdown/URL/emoji cleanup) | — |
 | **Network & Connectivity** | Airplane mode, Bluetooth device connect/disconnect, Wi-Fi connect/disconnect | Toggle Bluetooth power / connect device, Toggle Wi-Fi / connect network | — |
 | **System & Notify** | **Grid-Desktop** layout profile changed (passes active profile name as `{context}`), **GSConnect (Phone)** device connected/disconnected, battery charging/low, or mobile network changed (passes `<Device>: <event>` as `{context}`) | Send desktop notification, **Show Result Dialog** (scrollable Libadwaita viewer with Copy & Save buttons and monospace mode), Run shell command, Toggle Do Not Disturb, Switch power profile, Lock screen / Suspend / Log out | — |
 | **Hardware & D-Bus** | Storage drive mounted (`UDisks2`) | — | — |
@@ -52,6 +52,7 @@ Flow lets you build event-driven automation rules (*When → Then*) with conditi
 | **Power** | AC charging / Battery discharging | — | — |
 | **User Idle** | Session inactivity timeout (`Mutter.IdleMonitor`) | — | — |
 | **Other Flows** | Chained after another flow finishes | Run (returns sub-flow `{context}`), enable, disable, or toggle another flow (with `equals` / `contains` / `regex` / `is_empty` / `>` / `<` conditions and stop gates), **Condition Gate (`Stop Flow If...`)**, Repeat flow for each line/item (`for_each`) | Another flow is enabled |
+
 
 ---
 
@@ -90,9 +91,8 @@ Actions pass data forward via `{context}`, keep the initial input in `{trigger}`
 - **OS / Desktop:** Linux with GNOME 48+ (Wayland or X11)
 - **Core System Packages (installed automatically when using the `.deb` package):**
   - `python3`, `python3-gi`, `gir1.2-gtk-4.0`, `gir1.2-adw-1`
-- **Recommended / Optional Packages (for audio, Bluetooth/Wi-Fi, Wayland clipboard, Nautilus Quick Actions, Image/PDF tools, OCR, Webcam presence, and QR codes):**
-  - `gir1.2-goa-1.0`,`wireplumber`, `bluez`, `network-manager`, `wl-clipboard`, `python3-nautilus`, `python3-pil`, `poppler-utils`, `tesseract-ocr` (plus language packs e.g. `tesseract-ocr-hun`), `python3-opencv`, `zbar-tools`, `qrencode`
-
+- **Recommended / Optional Packages (for audio, Bluetooth/Wi-Fi, Wayland clipboard, Nautilus Quick Actions, Image/PDF tools, OCR, Webcam presence, QR codes, and offline TTS):**
+  - `gir1.2-goa-1.0`, `wireplumber`, `bluez`, `network-manager`, `wl-clipboard`, `python3-nautilus`, `python3-pil`, `poppler-utils`, `tesseract-ocr` (plus language packs e.g. `tesseract-ocr-hun`), `python3-opencv`, `zbar-tools`, `qrencode`, `piper-tts` (with `.onnx` voice models)
 ---
 
 ## Installation
@@ -140,6 +140,24 @@ Log out and log back in once so GNOME Shell registers `g-flow-bridge@pelach.gith
 ```bash
 gnome-extensions enable g-flow-bridge@pelach.github.com
 ```
+
+### Optional: Local Offline TTS Setup (`piper-tts`)
+
+To use the **Speak Text (`piper-tts`)** action on Debian/Ubuntu without modifying system Python packages, install `piper-tts` into an isolated virtual environment and download a voice model (e.g. `en_US-lessac-medium` or `hu_HU-anna-medium`):
+
+```bash
+sudo python3 -m venv /opt/piper-tts
+sudo /opt/piper-tts/bin/pip install piper-tts
+sudo ln -s /opt/piper-tts/bin/piper-tts /usr/local/bin/piper-tts
+
+sudo mkdir -p /usr/local/share/piper-voices
+cd /usr/local/share/piper-voices
+sudo /opt/piper-tts/bin/python -m piper_tts.download_voices hu_HU-anna-medium
+```
+
+G-Flow automatically detects `/usr/local/bin/piper-tts` and `.onnx` voice models under `/usr/local/share/piper-voices/` (or `~/.local/share/piper-voices/`).
+
+
 
 ### Building the `.deb` Package from Source
 
