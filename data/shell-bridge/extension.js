@@ -29,6 +29,10 @@ const BRIDGE_IFACE = `
       <arg type="i" name="external_count"/>
       <arg type="as" name="external_names"/>
     </signal>
+    <method name="GetSelection">
+      <arg type="b" name="primary" direction="in"/>
+      <arg type="s" name="text" direction="out"/>
+    </method>
   </interface>
 </node>
 `;
@@ -291,6 +295,18 @@ export default class GFlowBridgeExtension extends Extension {
             logError(e, '[G-Flow Bridge] ManageWindow failed');
             return false;
         }
+    }
+    
+    GetSelectionAsync(params, invocation) {
+        const [primary] = params;
+        const clipType = primary
+            ? St.ClipboardType.PRIMARY
+            : St.ClipboardType.CLIPBOARD;
+
+        const clipboard = this._clipboard || St.Clipboard.get_default();
+        clipboard.get_text(clipType, (_cb, text) => {
+            invocation.return_value(new GLib.Variant('(s)', [text || '']));
+        });
     }
 
     _findTargetWindow(appFilter) {
