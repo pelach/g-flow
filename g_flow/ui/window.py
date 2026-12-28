@@ -10,6 +10,10 @@ from ..daemon import BUS_NAME, OBJECT_PATH
 from .picker import BlockPickerDialog
 from .scope import ValidityScopeDialog
 
+import os
+import threading
+from pathlib import Path
+
 PRESET_ICONS = [
     "system-run-symbolic",
     "utilities-terminal-symbolic",
@@ -651,6 +655,25 @@ class MainWindow(Adw.ApplicationWindow):
         sidebar_page = Adw.NavigationPage(title="Library")
         sidebar_toolbar = Adw.ToolbarView()
         sidebar_header = Adw.HeaderBar()
+
+        # Főmenü a Library mellett (Nautilus stílus)
+        menu_model = Gio.Menu()
+        top_section = Gio.Menu()
+        top_section.append("Reload Daemon", "win.reload-daemon")
+        top_section.append("Open Flows Folder", "win.open-flows-folder")
+        menu_model.append_section(None, top_section)
+
+        about_section = Gio.Menu()
+        about_section.append("About G-Flow", "win.about")
+        menu_model.append_section(None, about_section)
+
+        menu_btn = Gtk.MenuButton(
+            icon_name="view-more-symbolic",
+            tooltip_text="Main Menu",
+            menu_model=menu_model,
+        )
+        sidebar_header.pack_end(menu_btn)
+
         sidebar_toolbar.add_top_bar(sidebar_header)
 
         self.sidebar_list = Gtk.ListBox()
@@ -667,6 +690,20 @@ class MainWindow(Adw.ApplicationWindow):
         self.content_page = Adw.NavigationPage(title="All Flows")
         content_toolbar = Adw.ToolbarView()
         content_header = Adw.HeaderBar()
+
+        # Alsó sáv (csak keskeny ablaknál látszik)
+        self.bottom_bar = Gtk.ActionBar(visible=False)
+
+        self.show_sidebar_btn = Gtk.Button(
+            icon_name="sidebar-show-symbolic",
+            tooltip_text="Show Library",
+        )
+        self.show_sidebar_btn.connect(
+            "clicked", lambda _: self.split_view.set_show_content(False)
+        )
+        self.bottom_bar.pack_start(self.show_sidebar_btn)
+        content_toolbar.add_bottom_bar(self.bottom_bar)
+
 
         # Nézetváltó (Kártyás / Listás)
         view_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=0)
@@ -705,7 +742,7 @@ class MainWindow(Adw.ApplicationWindow):
             valign=Gtk.Align.START,
             selection_mode=Gtk.SelectionMode.NONE,
             homogeneous=True,
-            min_children_per_line=2,
+            min_children_per_line=1,
             max_children_per_line=5,
             column_spacing=14,
             row_spacing=14,
@@ -756,6 +793,18 @@ class MainWindow(Adw.ApplicationWindow):
             self._session_bus = None
 
         self.connect("notify::is-active", lambda *_: _safe_reload() if self.is_active() else None)
+
+        # Reszponzív töréspont: 700sp alatt összecsukja az oldalsávot
+        bp = Adw.Breakpoint.new(
+            Adw.BreakpointCondition.parse("max-width: 700sp")
+        )
+        grid_scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        bp.add_setter(self.split_view, "collapsed", True)
+        bp.add_setter(self.split_view, "show-content", True)
+        bp.add_setter(self.bottom_bar, "visible", True)
+        self.add_breakpoint(bp)
+
+        self._register_window_actions()
 
         self._reload_view()
 
@@ -1087,6 +1136,53 @@ class MainWindow(Adw.ApplicationWindow):
         notify_daemon_reload()
         self.nav.pop()
         self._reload_view()
+
+    def _register_window_actions(self):
+        act_reload = Gio.SimpleAction.new("reload-daemon", None)
+        act_reload.connect("activate", self._on_reload_daemon)
+        self.add_action(act_reload)
+
+        act_folder = Gio.SimpleAction.new("open-flows-folder", None)
+        act_folder.connect("activate", self._on_open_flows_folder)
+        self.add_action(act_folder)
+
+        act_about = Gio.SimpleAction.new("about", None)
+        act_about.connect("activate", self._on_about)
+        self.add_action(act_about)
+
+    def _on_reload_daemon(self, _action, _param):
+        notify_daemon_reload()
+        self._reload_view()
+
+    def _on_open_flows_folder(self, _action, _param):
+        # Ha a model.py-ban van dedikált konstans (pl. FLOWS_DIR), azt is importálhatod helyette
+        config_dir = Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config")) / "g-flow"
+        config_dir.mkdir(parents=True, exist_ok=True)
+        Gio.AppInfo.launch_default_for_uri(config_dir.as_uri(), None)
+
+    def _on_about(self, _action, _param):
+        about = Adw.AboutDialog(
+            application_name="G-Flow",
+            application_icon="io.github.pelach.gflow",
+            developer_name="Pelach András",
+            version="1.5.0",
+            website="https://github.com/pelach/g-flow",
+            issue_url="https://github.com/pelach/g-flow/issues",
+            comments="Visual IF-THEN desktop automation suite for GNOME.",
+            license_type=Gtk.License.GPL_3_0,
+        )
+        about.present(self)
+
+    def _on_sidebar_row_selected(self, _listbox, row):
+        if self._suppress_sidebar_signal or row is None or not hasattr(row, "filter_type"):
+            return
+        self._active_filter_type = row.filter_type
+        self._active_filter_value = row.filter_value
+        self.content_page.set_title(row.filter_title)
+        self._reload_view(rebuild_sidebar=False)
+        if self.split_view.get_collapsed():
+            self.split_view.set_show_content(True)
+
 
 
 class GFlowApp(Adw.Application):
