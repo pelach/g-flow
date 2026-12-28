@@ -16,8 +16,8 @@ NAUTILUS_EXT_DIR="/usr/share/nautilus-python/extensions"
 SYSTEMD_DIR="/usr/lib/systemd/user"
 
 if [ "$EUID" -eq 0 ]; then
-    echo "Hiba: Ne futtasd a teljes scriptet sudo-val, mert a user systemd és GNOME kiterjesztések a saját fiókodhoz kellenek!"
-    echo "Futtasd simán így: ./install.sh (a script bekéri a sudo jelszót, ahol szükséges)"
+    echo "Error: Do not run the entire script with sudo, as user-level systemd services and GNOME extensions must be associated with your own account!" 
+    echo "Run it normally like this: ./install.sh (the script will prompt for the sudo password where necessary)"
     exit 1
 fi
 
@@ -57,7 +57,7 @@ uninstall() {
     nautilus -q 2>/dev/null || true
 
     echo ""
-    echo "G-Flow sikeresen eltávolítva! (A szabályaid megmaradtak itt: ~/.config/g-flow)"
+    echo "G-Flow successfully removed! (Your rules have been preserved here: ~/.config/g-flow)"
 }
 
 if [ "$1" = "uninstall" ] || [ "$1" = "--uninstall" ]; then
@@ -82,7 +82,7 @@ sudo mkdir -p "$BIN_DIR" "$DESKTOP_DIR" "$ICON_DIR" "$SYMBOLIC_ICON_DIR" \
 sudo rm -rf "$APP_DIR" "$EXT_DIR"
 
 if [ "$1" = "--dev" ]; then
-    echo "Fejlesztői mód: szimbolikus linkek létrehozása..."
+    echo "Developer mode: creating symbolic links..."
 
     sudo ln -s "$REPO_DIR" "$APP_DIR"
     if [ -d "$REPO_DIR/data/shell-bridge" ]; then
@@ -93,21 +93,21 @@ if [ "$1" = "--dev" ]; then
         sudo ln -sf "$REPO_DIR/data/nautilus/g_flow_nautilus.py" "$NAUTILUS_EXT_DIR/g_flow_nautilus.py"
     fi
 else
-    echo "Alkalmazás fájlok másolása ide: $APP_DIR..."
+    echo "Copying application files to $APP_DIR..."
     sudo mkdir -p "$APP_DIR"
     sudo cp "$REPO_DIR/flow.py" "$APP_DIR/"
     sudo cp -r "$REPO_DIR/g_flow" "$APP_DIR/"
     sudo find "$APP_DIR" -type d -name "__pycache__" -exec rm -rf {} + 2>/dev/null || true
 
     if [ -d "$REPO_DIR/data/shell-bridge" ]; then
-        echo "GNOME Shell híd-kiterjesztés telepítése ($EXT_UUID)..."
+        echo "Installing GNOME Shell bridge extension ($EXT_UUID)..."
         sudo mkdir -p "$EXT_DIR"
         sudo cp -f "$REPO_DIR/data/shell-bridge/metadata.json" "$EXT_DIR/"
         sudo cp -f "$REPO_DIR/data/shell-bridge/extension.js" "$EXT_DIR/"
     fi
 
     if [ -f "$REPO_DIR/data/nautilus/g_flow_nautilus.py" ]; then
-        echo "Nautilus jobbklikkes bővítmény telepítése..."
+        echo "Installing Nautilus right-click extension..."
         sudo cp -f "$REPO_DIR/data/nautilus/g_flow_nautilus.py" "$NAUTILUS_EXT_DIR/"
     fi
 fi
@@ -154,7 +154,7 @@ sleep 0.5
 systemctl --user enable --now g-flow-daemon.service
 
 echo ""
-echo "G-Flow sikeresen telepítve!"
-echo " - Alkalmazásindító: keresd a 'G-Flow' ikont a menüben"
-echo " - Háttérszolgáltatás állapota: systemctl --user status g-flow-daemon.service"
-echo " - Megjegyzés: a Shell híd és a rendszerkeresés aktiválásához egy kijelentkezés/bejelentkezés szükséges."
+echo "G-Flow successfully installed!"
+echo " - Application launcher: look for the 'G-Flow' icon in the menu"
+echo " - Background service status: systemctl --user status g-flow-daemon.service"
+echo " - Note: a log out/log in is required to activate the Shell bridge and system search."

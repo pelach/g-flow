@@ -136,5 +136,5 @@ chmod 0755 "$PKG_DIR/DEBIAN/postrm"
 dpkg-deb --build --root-owner-group "$PKG_DIR"
 
 echo ""
-echo "Kész a .deb csomag: $BUILD_ROOT/${PKG_NAME}_${VERSION}_${ARCH}.deb"
-echo "Telepítés tesztelése: sudo apt install ./build/${PKG_NAME}_${VERSION}_${ARCH}.deb"
+echo ".deb package ready: $BUILD_ROOT/${PKG_NAME}_${VERSION}_${ARCH}.deb"
+echo "Testing installation: sudo apt install ./build/${PKG_NAME}_${VERSION}_${ARCH}.deb"
