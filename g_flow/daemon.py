@@ -423,7 +423,7 @@ class FlowDaemon:
         # 2. Szabályszintű cooldown (ugyanaz a flow ne ping-pongozzon)
         last_run = self._flow_cooldowns.get(flow.id, 0.0)
         if (now - last_run) < self.FLOW_COOLDOWN_SEC:
-            print(f"[G-Flow Daemon] Cooldown aktív, kihagyva: '{flow.name}'")
+            print(f"[G-Flow Daemon] Cooldown active, skipping: '{flow.name}'")
             return False
 
         # 3. Globális burst figyelés (többszereplős körök ellen: A -> B -> C -> A)
@@ -433,7 +433,7 @@ class FlowDaemon:
         if len(self._recent_executions) >= self.BURST_MAX_RUNS:
             self._circuit_broken_until = now + self.CIRCUIT_PAUSE_SEC
             self._recent_executions.clear()
-            print(f"[G-Flow Daemon] VÉGTELEN CIKLUS ÉSZLELVE! Triggerek szüneteltetve {self.CIRCUIT_PAUSE_SEC} mp-re.")
+            print(f"[G-Flow Daemon] INFINITE LOOP DETECTED! Triggers paused for {self.CIRCUIT_PAUSE_SEC} s.")
             self._send_loop_warning()
             return False
 
@@ -458,8 +458,8 @@ class FlowDaemon:
                         "G-Flow",
                         0,
                         "dialog-warning-symbolic",
-                        "Végtelen ciklus észlelve",
-                        f"Túl sok automatizmus futott le egyszerre. A triggerek {int(self.CIRCUIT_PAUSE_SEC)} másodpercre szünetelnek.",
+                        "Infinite loop detected",
+                        f". Too many automations ran at once. Triggers are paused for {int(self.CIRCUIT_PAUSE_SEC)} seconds.",
                         [],
                         {"urgency": GLib.Variant("y", 2)},
                         5000,
