@@ -531,6 +531,7 @@ class FlowDaemon:
         minute_key = now.strftime("%Y-%m-%d %H:%M")
 
         if minute_key != self._last_schedule_key:
+            self._last_schedule_key = minute_key
             for flow in self.flows:
                 if not flow.enabled:
                     continue
@@ -540,7 +541,6 @@ class FlowDaemon:
                             trig.params.get("time") == current_time
                             and current_day in trig.params.get("days", [])
                         ):
-                            self._last_schedule_key = minute_key
                             self.engine.execute_flow(flow, context=current_time)
                             break
 
