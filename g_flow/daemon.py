@@ -459,7 +459,7 @@ class FlowDaemon:
                         0,
                         "dialog-warning-symbolic",
                         "Infinite loop detected",
-                        f". Too many automations ran at once. Triggers are paused for {int(self.CIRCUIT_PAUSE_SEC)} seconds.",
+                        f"Too many automations ran at once. Triggers are paused for {int(self.CIRCUIT_PAUSE_SEC)} seconds.",
                         [],
                         {"urgency": GLib.Variant("y", 2)},
                         5000,

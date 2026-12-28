@@ -113,7 +113,7 @@ def load_flows() -> List[Flow]:
         raw = json.loads(FLOWS_FILE.read_text(encoding="utf-8"))
         return [Flow.from_dict(item) for item in raw]
     except Exception as e:
-        print(f"Hiba a flows.json betöltésekor: {e}")
+        print(f"Error loading flows.json: {e}")
         return []
 
 
