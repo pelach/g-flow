@@ -582,11 +582,11 @@ class FlowDaemon:
                 f = flows_by_id.get(fid)
                 if not f:
                     continue
-                status = "Aktív" if f.enabled else "Letiltva"
+                status = "Active" if f.enabled else "Disabled"
                 metas.append({
                     "id": GLib.Variant("s", f.id),
                     "name": GLib.Variant("s", f.name),
-                    "description": GLib.Variant("s", f"G-Flow szabály ({status}) – kattints a futtatáshoz"),
+                    "description": GLib.Variant("s", f"G-Flow rule ({status}) – click to run"),
                     "gicon": GLib.Variant("s", "io.github.pelach.gflow"),
                 })
             invocation.return_value(GLib.Variant("(aa{sv})", (metas,)))
