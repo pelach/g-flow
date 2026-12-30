@@ -110,6 +110,12 @@ else
         echo "Installing Nautilus right-click extension..."
         sudo cp -f "$REPO_DIR/data/nautilus/g_flow_nautilus.py" "$NAUTILUS_EXT_DIR/"
     fi
+
+    if [ -d "$REPO_DIR/data/icons" ]; then
+        echo "Installing custom flow icons..."
+        sudo mkdir -p "$APP_DIR/data"
+        sudo cp -r "$REPO_DIR/data/icons" "$APP_DIR/data/"
+    fi
 fi
 
 if [ -d "$REPO_DIR/data/shell-bridge" ] && command -v gnome-extensions >/dev/null 2>&1; then

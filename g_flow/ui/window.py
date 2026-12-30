@@ -35,7 +35,6 @@ PRESET_ICONS = [
     "edit-paste-symbolic",
     "web-browser-symbolic",
     "camera-photo-symbolic",
-    "star-large-symbolic",
     "emblem-favorite-symbolic",
     "applications-games-symbolic",
     "applications-development-symbolic",
@@ -54,6 +53,22 @@ OP_SHORT = {
             "gt": ">",
             "lt": "<",
         }
+
+
+custom_dir = Path("/usr/share/g-flow/data/icons/hicolor/symbolic/actions")
+
+def make_icon_image(icon_name: str, pixel_size: int = 20) -> Gtk.Widget:
+    svg_path = custom_dir / f"{icon_name}.svg"
+    if svg_path.is_file():
+        gfile = Gio.File.new_for_path(str(svg_path))
+        paintable = Gtk.IconPaintable.new_for_file(gfile, pixel_size, 1)
+        img = Gtk.Image.new_from_paintable(paintable)
+        img.set_pixel_size(pixel_size)
+        return img
+    img = Gtk.Image.new_from_icon_name(icon_name)
+    img.set_pixel_size(pixel_size)
+    return img
+
 
 def notify_daemon_reload():
     """Szól a háttérben futó daemonnak D-Bus-on, hogy töltse újra a szabályokat."""
@@ -189,8 +204,7 @@ class FlowEditorPage(Adw.NavigationPage):
         self.color_btn.set_rgba(init_rgba)
         style_box.append(self.color_btn)
 
-        self.icon_preview = Gtk.Image.new_from_icon_name(self._selected_icon)
-        self.icon_preview.set_pixel_size(18)
+        self.icon_preview = make_icon_image(self._selected_icon, 18)
         icon_btn = Gtk.MenuButton(tooltip_text="Select Card Icon")
         icon_btn.set_child(self.icon_preview)
         icon_btn.set_popover(self._build_icon_popover(icon_btn))
@@ -352,51 +366,93 @@ class FlowEditorPage(Adw.NavigationPage):
             margin_end=10,
         )
 
+        # 1. Felül: gyorskereső a rács szűréséhez
+        search_entry = Gtk.SearchEntry(placeholder_text="Search icons...")
+        box.append(search_entry)
+
+        # 2. Középen: görgethető FlowBox (fix magassággal, hogy ne nőjön nagyra)
+        scrolled = Gtk.ScrolledWindow(
+            hscrollbar_policy=Gtk.PolicyType.NEVER,
+            vscrollbar_policy=Gtk.PolicyType.AUTOMATIC,
+            min_content_width=240,
+            max_content_height=210,
+            propagate_natural_height=True,
+        )
+
         flowbox = Gtk.FlowBox(
             selection_mode=Gtk.SelectionMode.NONE,
             max_children_per_line=6,
             min_children_per_line=6,
             column_spacing=4,
             row_spacing=4,
+            valign=Gtk.Align.START,
         )
+        scrolled.set_child(flowbox)
+        box.append(scrolled)
 
+        # 3. Alul: a jelenlegi ikon nevének beírása / szerkesztése
         custom_entry = Gtk.Entry(
             text=self._selected_icon,
-            placeholder_text="Icon name (e.g. utilities-terminal-symbolic)",
+            placeholder_text="Icon name (e.g. branch-symbolic)",
         )
+        box.append(custom_entry)
 
         updating = {"lock": False}
 
-        def _set_icon_from_preset(icon_name: str):
+        def _update_preview(icon_name: str):
             clean = icon_name.strip() or "system-run-symbolic"
             self._selected_icon = clean
-            self.icon_preview.set_from_icon_name(clean)
+            svg_path = custom_dir / f"{clean}.svg"
+            if svg_path.is_file():
+                paintable = Gtk.IconPaintable.new_for_file(
+                    Gio.File.new_for_path(str(svg_path)), 18, 1
+                )
+                self.icon_preview.set_from_paintable(paintable)
+            else:
+                self.icon_preview.set_from_icon_name(clean)
+
+        def _set_icon_from_preset(icon_name: str):
+            _update_preview(icon_name)
             updating["lock"] = True
-            custom_entry.set_text(clean)
+            custom_entry.set_text(self._selected_icon)
             updating["lock"] = False
             popover.popdown()
 
         def _on_entry_changed(entry: Gtk.Entry):
             if updating["lock"]:
                 return
-            clean = entry.get_text().strip() or "system-run-symbolic"
-            self._selected_icon = clean
-            self.icon_preview.set_from_icon_name(clean)
+            _update_preview(entry.get_text())
 
-        for ic in PRESET_ICONS:
+        all_icons = list(PRESET_ICONS)
+        if custom_dir.is_dir():
+            for svg in sorted(custom_dir.glob("*-symbolic.svg")):
+                name = svg.stem
+                if name not in all_icons:
+                    all_icons.append(name)
+       
+
+        # Ikonok betöltése
+        icon_buttons = []
+        for ic in all_icons:
             btn = Gtk.Button(tooltip_text=ic)
             btn.add_css_class("flat")
-            img = Gtk.Image.new_from_icon_name(ic)
-            img.set_pixel_size(20)
+            img = make_icon_image(ic, 20)  # <-- _make_icon_image helyett
             btn.set_child(img)
             btn.connect("clicked", lambda _b, name=ic: _set_icon_from_preset(name))
             flowbox.append(btn)
+            # FlowBoxChild-ként tároljuk a szűréshez
+            icon_buttons.append((btn.get_parent(), ic.lower()))
 
+        # Élő szűrés kereséskor
+        def _on_search_changed(entry: Gtk.SearchEntry):
+            q = entry.get_text().strip().lower()
+            for child, name in icon_buttons:
+                child.set_visible(not q or q in name)
+
+        search_entry.connect("search-changed", _on_search_changed)
         custom_entry.connect("changed", _on_entry_changed)
         custom_entry.connect("activate", lambda _e: popover.popdown())
 
-        box.append(flowbox)
-        box.append(custom_entry)
         popover.set_child(box)
         return popover
 
@@ -626,6 +682,7 @@ class MainWindow(Adw.ApplicationWindow):
 
     def __init__(self, app):
         super().__init__(application=app, title="G-Flow")
+
         self.set_default_size(900, 640)
         self.engine = FlowEngine(on_flows_changed=self._reload_view)
 
@@ -971,8 +1028,7 @@ class MainWindow(Adw.ApplicationWindow):
                     f"{cat_prefix}When: {trig_summary}  |  Then: {act_summary}  (cli: flow {f.slug})", -1
                 ),
             )
-            icon_img = Gtk.Image.new_from_icon_name(f.icon or "system-run-symbolic")
-            icon_img.set_pixel_size(20)
+            icon_img = make_icon_image(f.icon or "system-run-symbolic", 20)
             row.add_prefix(icon_img)
 
             row.set_activatable(True)
@@ -1002,8 +1058,7 @@ class MainWindow(Adw.ApplicationWindow):
 
         top_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
 
-        icon = Gtk.Image.new_from_icon_name(flow.icon or "system-run-symbolic")
-        icon.set_pixel_size(28)
+        icon = make_icon_image(flow.icon or "system-run-symbolic", 28)
         icon.set_halign(Gtk.Align.START)
         icon.set_hexpand(True)
         top_row.append(icon)

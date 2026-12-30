@@ -28,6 +28,11 @@ cp "$REPO_DIR/flow.py" "$PKG_DIR/usr/share/g-flow/"
 cp -r "$REPO_DIR/g_flow" "$PKG_DIR/usr/share/g-flow/"
 find "$PKG_DIR/usr/share/g-flow" -type d -name "__pycache__" -exec rm -rf {} + 2>/dev/null || true
 
+if [ -d "$REPO_DIR/data/icons" ]; then
+    mkdir -p "$PKG_DIR/usr/share/g-flow/data"
+    cp -r "$REPO_DIR/data/icons" "$PKG_DIR/usr/share/g-flow/data/"
+fi
+
 # Futtatható parancs (/usr/bin/flow)
 cat > "$PKG_DIR/usr/bin/flow" <<'EOF'
 #!/usr/bin/env bash

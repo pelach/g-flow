@@ -1,0 +1,11 @@
+[Icon Theme]
+Name=Hicolor
+Comment=G-Flow Custom Symbolic Icons
+Directories=symbolic/actions
+
+[symbolic/actions]
+Size=16
+Context=Actions
+Type=Scalable
+MinSize=1
+MaxSize=256
